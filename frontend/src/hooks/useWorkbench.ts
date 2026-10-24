@@ -359,6 +359,7 @@ export function useWorkbench(paramId: string | null) {
     const warnings: string[] = [];
     let began = false;
     let model = '';
+    let durationMs = 0;
     let failure = '';
 
     const track = (slides: Slide[]) => {
@@ -381,6 +382,7 @@ export function useWorkbench(paramId: string | null) {
           onWarning: (message) => warnings.push(message),
           onDone: (info) => {
             model = info.model;
+            durationMs = info.durationMs;
           },
         },
         abortRef.current.signal,
@@ -403,7 +405,9 @@ export function useWorkbench(paramId: string | null) {
     if (collected.length === 0) {
       toast.warning(`AI 生成失败，已回退本地规则：${failure}。可在右上角齿轮里检查密钥与风格设置`);
     } else {
-      toast.success(`AI 生成 ${collected.length} 页（${model}）`);
+      toast.success(
+        `AI 生成 ${collected.length} 页（${model}${durationMs > 0 ? `，${(durationMs / 1000).toFixed(1)}s` : ''}）`,
+      );
     }
     if (warnings.length > 0) {
       toast.warning(warnings[0] + (warnings.length > 1 ? ` 等 ${warnings.length} 条调整` : ''));

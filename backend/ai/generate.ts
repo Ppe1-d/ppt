@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler';
-import { computeDensity, newId } from '../../shared/lib/slideRules';
+import { computeDensity, newId, resolveLayout } from '../../shared/lib/slideRules';
 import type { ContentTypeCode, Slide } from '../../shared/types/api';
 import { chatCompletion, streamChatCompletion } from './client';
 import { createObjectStreamExtractor } from './jsonStream';
@@ -109,6 +109,39 @@ function extractJson(text: string): unknown {
   }
 }
 
+function collectVarietyWarnings(slides: Slide[]): string[] {
+  const warnings: string[] = [];
+  if (slides.length < 4) return warnings;
+
+  const typeCounts = new Map<string, number>();
+  for (const slide of slides) typeCounts.set(slide.contentType, (typeCounts.get(slide.contentType) ?? 0) + 1);
+  const [topType, topCount] = [...typeCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (topCount / slides.length > 0.5) {
+    warnings.push(`${topCount} 页都是 ${topType}，版面会比较单一；补充带数字或步骤的大纲可改善`);
+  }
+
+  const layoutCounts = new Map<string, number>();
+  for (const slide of slides) {
+    const layout = resolveLayout(slide);
+    layoutCounts.set(layout, (layoutCounts.get(layout) ?? 0) + 1);
+  }
+  const [topLayout, layoutCount] = [...layoutCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (layoutCount / slides.length > 0.7) {
+    warnings.push(`${layoutCount} 页都用 ${topLayout} 版式，画面重复度高`);
+  }
+
+  let run = 1;
+  for (let i = 1; i < slides.length; i++) {
+    run = slides[i].contentType === slides[i - 1].contentType ? run + 1 : 1;
+    if (run >= 3) {
+      warnings.push(`第 ${i - 1} 至 ${i + 1} 页连续同类型 ${slides[i].contentType}`);
+      break;
+    }
+  }
+
+  return warnings;
+}
+
 export interface GenerateOptions {
   provider: ResolvedProvider;
   outlineText: string;
@@ -124,12 +157,13 @@ export interface GenerateResult {
   provider: string;
   style: string;
   warnings: string[];
+  durationMs: number;
 }
 
 export type GenerateEvent =
   | { type: 'slide'; index: number; slide: Slide }
   | { type: 'warning'; message: string }
-  | { type: 'done'; count: number; model: string; style: string };
+  | { type: 'done'; count: number; model: string; style: string; durationMs: number };
 
 function promptFor(options: GenerateOptions, style: SlideStyle) {
   return buildSlidePrompt({
@@ -145,6 +179,7 @@ function promptFor(options: GenerateOptions, style: SlideStyle) {
  */
 export async function generateSlides(options: GenerateOptions): Promise<GenerateResult> {
   const style = resolveStyle(options.styleId);
+  const startedAt = Date.now();
   const completion = await chatCompletion({
     provider: options.provider,
     messages: promptFor(options, style),
@@ -152,6 +187,7 @@ export async function generateSlides(options: GenerateOptions): Promise<Generate
     maxTokens: 4096,
     signal: options.signal,
   });
+  const durationMs = Date.now() - startedAt;
 
   const parsed = aiPayloadSchema.safeParse(extractJson(completion.content));
   if (!parsed.success) {
@@ -170,8 +206,16 @@ export async function generateSlides(options: GenerateOptions): Promise<Generate
   const warnings: string[] = [];
   const limit = options.maxSlides ?? items.length;
   const slides = items.slice(0, limit).map((item, index) => toSlide(item, index, warnings));
+  warnings.push(...collectVarietyWarnings(slides));
 
-  return { slides, model: completion.model, provider: options.provider.id, style: style.id, warnings };
+  return {
+    slides,
+    model: completion.model,
+    provider: options.provider.id,
+    style: style.id,
+    warnings,
+    durationMs,
+  };
 }
 
 /**
@@ -183,8 +227,10 @@ export async function* generateSlidesStream(
   const style = resolveStyle(options.styleId);
   const extractor = createObjectStreamExtractor();
   const warnings: string[] = [];
+  const collected: Slide[] = [];
+  const startedAt = Date.now();
   const limit = options.maxSlides ?? style.pageRange[1];
-  let model = options.provider.model;
+  const model = options.provider.model;
   let index = 0;
 
   for await (const delta of streamChatCompletion({
@@ -211,12 +257,15 @@ export async function* generateSlidesStream(
         continue;
       }
 
-      yield { type: 'slide', index, slide: toSlide(parsedSlide.data, index, warnings) };
+      const slide = toSlide(parsedSlide.data, index, warnings);
+      collected.push(slide);
+      yield { type: 'slide', index, slide };
       index++;
       if (index >= limit) break;
     }
   }
 
+  warnings.push(...collectVarietyWarnings(collected));
   for (const message of warnings) {
     yield { type: 'warning', message };
   }
@@ -225,5 +274,5 @@ export async function* generateSlidesStream(
     throw new AppError('模型没有返回可用页面', 502, 'AI_OUTPUT_INVALID');
   }
 
-  yield { type: 'done', count: index, model, style: style.id };
+  yield { type: 'done', count: index, model, style: style.id, durationMs: Date.now() - startedAt };
 }

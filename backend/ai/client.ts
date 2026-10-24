@@ -80,6 +80,32 @@ export async function chatCompletion(options: ChatOptions): Promise<ChatResult> 
   };
 }
 
+/** 拉取该供应商实际可用的模型列表（OpenAI 兼容的 GET /models） */
+export async function listModels(provider: ResolvedProvider): Promise<string[]> {
+  const url = `${provider.baseUrl.replace(/\/+$/, '')}/models`;
+  const res = await fetch(url, { headers: buildHeaders(provider) });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new AppError(
+      `${provider.label} 返回 ${res.status}: ${text.slice(0, 300)}`,
+      502,
+      'AI_UPSTREAM_ERROR',
+    );
+  }
+
+  const data: any = await res.json();
+  const items: any[] = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+
+  const ids: string[] = [];
+  for (const item of items) {
+    const id = typeof item === 'string' ? item : item?.id;
+    if (typeof id === 'string' && id.length > 0) ids.push(id);
+  }
+
+  return Array.from(new Set(ids)).sort();
+}
+
 /** 按 SSE 逐段产出 delta 文本 */
 export async function* streamChatCompletion(
   options: ChatOptions,

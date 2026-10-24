@@ -44,6 +44,9 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"T7LONG 金句"}' g
 js '{"provider":"deepseek","apiKey":"test-key","maxSlides":2,"outlineText":"一、市场背景"}' g_stream_limit.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"STRESS 花括号"}' g_stream_stress.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"BADJSON 一、市场背景"}' g_stream_bad.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"MONOTYPE 重复版式"}' g_monotype.json
+js '{"provider":"deepseek","apiKey":"test-key"}' m_ok.json
+js '{"provider":"deepseek"}' m_nokey.json
 
 node "$SCRIPT_DIR/fake-provider.js" > fake.log 2>&1 &
 FAKE=$!
@@ -181,6 +184,19 @@ curl -s -N -X POST "$B/api/ai/generate/stream" -H 'Content-Type: application/jso
 node "$SCRIPT_DIR/summarize.js" r_s7.txt > s7.json
 check '流式非 JSON 发 error 事件' "$(node -e "const j=require('./s7.json');console.log(j.errors.length>0)")" 'true'
 check '流式非 JSON 无页面' "$(jget 'slides' < s7.json)" '0'
+
+echo '=== 10. 模型拉取 ==='
+curl -s -X POST "$B/api/ai/models" -H 'Content-Type: application/json' --data-binary @m_ok.json > r_models.json
+check '模型数量' "$(jget 'data.models.length' < r_models.json)" '2'
+check '模型已排序' "$(jget 'data.models' < r_models.json)" '["deepseek-chat","deepseek-reasoner"]'
+code=$(curl -s -o r_models_nokey.json -w '%{http_code}' -X POST "$B/api/ai/models" -H 'Content-Type: application/json' --data-binary @m_nokey.json)
+check '无密钥拉取 -> 400' "$code" '400'
+
+echo '=== 11. 耗时与丰富度告警 ==='
+check '记录 durationMs' "$(node -e "const j=require('./r_gen.json');console.log(typeof j.data.durationMs==='number'&&j.data.durationMs>=0)")" 'true'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_monotype.json > r_mono.json
+check '同类型过半告警' "$(node -e "const j=require('./r_mono.json');console.log(j.data.warnings.some(w=>w.includes('都是 T2')))")" 'true'
+check '同版式告警' "$(node -e "const j=require('./r_mono.json');console.log(j.data.warnings.some(w=>w.includes('版式')))")" 'true'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

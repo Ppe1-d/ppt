@@ -43,11 +43,24 @@ const server = http.createServer((req, res) => {
   req.on('data', (c) => (body += c));
   req.on('end', async () => {
     const url = req.url || '';
+    const auth = req.headers.authorization;
+    if (url.endsWith('/models')) {
+      if (auth && auth !== 'Bearer test-key') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: { message: 'bad key: ' + auth } }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          object: 'list',
+          data: [{ id: 'deepseek-reasoner', object: 'model' }, { id: 'deepseek-chat', object: 'model' }],
+        }),
+      );
+    }
     if (!url.endsWith('/chat/completions')) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: { message: 'not found: ' + url } }));
     }
-    const auth = req.headers.authorization;
     if (auth && auth !== 'Bearer test-key') {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: { message: 'bad key: ' + auth } }));
@@ -93,6 +106,13 @@ const server = http.createServer((req, res) => {
 
     let slides = PLAN_SLIDES;
     if (user.includes('DENSE')) slides = DENSE_SLIDES;
+    else if (user.includes('MONOTYPE'))
+      slides = Array.from({ length: 6 }, (_, i) => ({
+        title: `重复版式 ${i + 1}`,
+        bullets: ['同一类型', '同一版式', '用来触发丰富度告警'],
+        contentType: 'T2',
+        layout: 'list',
+      }));
     else if (user.includes('TYPEMISMATCH'))
       slides = [{ title: '数据对比页', bullets: ['增长很快', '市场广阔'], contentType: 'T3' }];
     else if (user.includes('T7LONG'))

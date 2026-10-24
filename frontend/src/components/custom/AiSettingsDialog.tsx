@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,6 +33,8 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
   const [providers, setProviders] = useState<AiProviderInfo[]>([]);
   const [testing, setTesting] = useState(false);
   const [reveal, setReveal] = useState(false);
+  const [remote, setRemote] = useState<{ provider: string; models: string[] } | null>(null);
+  const [fetchingModels, setFetchingModels] = useState(false);
 
   useEffect(() => {
     if (open) setSettings(loadAiSettings());
@@ -64,6 +66,26 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
 
   const setKey = (value: string) =>
     setSettings((prev) => ({ ...prev, keys: { ...prev.keys, [current.id]: value } }));
+
+  const handleFetchModels = async () => {
+    setFetchingModels(true);
+    try {
+      const result = await api.ai.listModels({
+        provider: current.id,
+        apiKey: keyValue || undefined,
+      });
+      setRemote({ provider: current.id, models: result.models });
+      toast.success(
+        result.models.length > 0
+          ? `拉到 ${result.models.length} 个模型`
+          : '该供应商没有返回模型列表',
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '拉取模型失败');
+    } finally {
+      setFetchingModels(false);
+    }
+  };
 
   const handleTest = async () => {
     setTesting(true);
@@ -142,7 +164,22 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="ai-model">模型</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="ai-model">模型</Label>
+              <button
+                type="button"
+                onClick={handleFetchModels}
+                disabled={fetchingModels}
+                className="flex cursor-pointer items-center gap-1 text-xs text-[var(--sp-primary)] hover:underline disabled:opacity-50"
+              >
+                {fetchingModels ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3 w-3" />
+                )}
+                从平台拉取模型
+              </button>
+            </div>
             <Input
               id="ai-model"
               list="ai-model-options"
@@ -151,10 +188,13 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
               onChange={(event) => setModel(event.target.value)}
             />
             <datalist id="ai-model-options">
-              {current.models.map((name) => (
+              {(remote && remote.provider === current.id ? remote.models : current.models).map((name) => (
                 <option key={name} value={name} />
               ))}
             </datalist>
+            {remote && remote.provider === current.id && (
+              <p className="text-xs text-muted-foreground">已从平台拉到 {remote.models.length} 个模型，点输入框选择</p>
+            )}
           </div>
 
           <div className="space-y-2">

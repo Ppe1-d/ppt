@@ -40,12 +40,13 @@ export interface AiGenerateResult {
   provider: string;
   style: string;
   warnings: string[];
+  durationMs: number;
 }
 
 export interface AiStreamHandlers {
   onSlide?: (slide: Slide, index: number) => void;
   onWarning?: (message: string) => void;
-  onDone?: (info: { count: number; model: string; style: string }) => void;
+  onDone?: (info: { count: number; model: string; style: string; durationMs: number }) => void;
 }
 
 interface AiStreamEvent {
@@ -57,6 +58,7 @@ interface AiStreamEvent {
   count?: number;
   model?: string;
   style?: string;
+  durationMs?: number;
 }
 
 export const api = {
@@ -133,6 +135,7 @@ export const api = {
                   count: event.count ?? 0,
                   model: event.model ?? '',
                   style: event.style ?? '',
+                  durationMs: event.durationMs ?? 0,
                 });
               } else if (event.type === 'error') {
                 throw new Error(event.message || 'AI 生成失败');
@@ -147,6 +150,13 @@ export const api = {
 
       if (failure) throw failure;
     },
+
+    /** 拉取该供应商实际可用的模型列表 */
+    listModels: (input: AiCredential) =>
+      request<{ provider: string; models: string[] }>('/api/ai/models', {
+        method: 'POST',
+        body: JSON.stringify({ provider: input.provider, apiKey: input.apiKey }),
+      }),
 
     ping: (input: AiCredential) =>
       request<{ content: string; model: string }>('/api/ai/chat', {

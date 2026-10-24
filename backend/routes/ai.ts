@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler';
 import { listProviders, resolveProvider } from '../ai/providers';
-import { chatCompletion, streamChatCompletion, type ChatMessage } from '../ai/client';
+import { chatCompletion, listModels, streamChatCompletion, type ChatMessage } from '../ai/client';
 import { generateSlides, generateSlidesStream } from '../ai/generate';
 
 const router = Router();
@@ -25,6 +25,27 @@ const chatSchema = z.object({
 
 router.get('/providers', (_req: Request, res: Response) => {
   res.json({ success: true, data: listProviders() });
+});
+
+const modelsSchema = z.object({
+  provider: z.string().max(64).optional(),
+  apiKey: z.string().max(512).optional(),
+});
+
+/**
+ * POST /api/ai/models
+ * 拉取该供应商实际可用的模型列表，避免前端写死模型名。
+ */
+router.post('/models', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const input = modelsSchema.parse(req.body);
+    const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    const provider = resolveProvider(input.provider, undefined, input.apiKey || headerKey);
+    const models = await listModels(provider);
+    res.json({ success: true, data: { provider: provider.id, models } });
+  } catch (err) {
+    next(err);
+  }
 });
 
 const generateSchema = z.object({
@@ -57,6 +78,15 @@ router.post('/generate', async (req: Request, res: Response, next: NextFunction)
       maxSlides: input.maxSlides,
       aspect: input.aspect,
     });
+    console.log(
+      '[ai/generate] provider=%s model=%s style=%s pages=%d ms=%d warnings=%d',
+      result.provider,
+      result.model,
+      result.style,
+      result.slides.length,
+      result.durationMs,
+      result.warnings.length,
+    );
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -96,6 +126,16 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
       aspect: input.aspect,
       signal: controller.signal,
     })) {
+      if (event.type === 'done') {
+        console.log(
+          '[ai/generate/stream] provider=%s model=%s style=%s pages=%d ms=%d',
+          provider.id,
+          event.model,
+          event.style,
+          event.count,
+          event.durationMs,
+        );
+      }
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     }
   } catch (err) {
