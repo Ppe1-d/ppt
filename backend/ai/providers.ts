@@ -12,6 +12,14 @@ export interface ProviderDefinition {
   apiKeyEnv?: string;
   defaultModel: string;
   models: string[];
+  /**
+   * 是否具备视觉（看图）能力，决定能否启用第二轮视觉复核。
+   * 注意：同一平台不同模型能力不同（例如 qwen-plus 不支持图片、qwen-vl-max 支持），
+   * 这里标的是「该平台有可用视觉模型」；实际选中的模型是否支持需使用者自行确认。
+   */
+  vision: boolean;
+  /** 视觉能力的补充说明，会原样出现在 /api/ai/providers 响应里 */
+  visionHint?: string;
 }
 
 const DEFINITIONS: ProviderDefinition[] = [
@@ -22,6 +30,7 @@ const DEFINITIONS: ProviderDefinition[] = [
     apiKeyEnv: 'OPENAI_API_KEY',
     defaultModel: 'gpt-4o-mini',
     models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'],
+    vision: true,
   },
   {
     id: 'deepseek',
@@ -30,6 +39,8 @@ const DEFINITIONS: ProviderDefinition[] = [
     apiKeyEnv: 'DEEPSEEK_API_KEY',
     defaultModel: 'deepseek-chat',
     models: ['deepseek-chat', 'deepseek-reasoner'],
+    vision: false,
+    visionHint: 'deepseek-chat / reasoner 为纯文本模型，二轮视觉复核会被跳过',
   },
   {
     id: 'moonshot',
@@ -38,6 +49,8 @@ const DEFINITIONS: ProviderDefinition[] = [
     apiKeyEnv: 'MOONSHOT_API_KEY',
     defaultModel: 'moonshot-v1-8k',
     models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'],
+    vision: true,
+    visionHint: '需选择该平台的视觉型号（如 kimi 视觉预览版），默认文本模型不支持图片',
   },
   {
     id: 'zhipu',
@@ -46,6 +59,8 @@ const DEFINITIONS: ProviderDefinition[] = [
     apiKeyEnv: 'ZHIPU_API_KEY',
     defaultModel: 'glm-4-plus',
     models: ['glm-4-plus', 'glm-4-air', 'glm-4-flash'],
+    vision: true,
+    visionHint: '需选择视觉型号（glm-4v 系列），默认文本模型不支持图片',
   },
   {
     id: 'qwen',
@@ -54,6 +69,8 @@ const DEFINITIONS: ProviderDefinition[] = [
     apiKeyEnv: 'DASHSCOPE_API_KEY',
     defaultModel: 'qwen-plus',
     models: ['qwen-plus', 'qwen-max', 'qwen-turbo'],
+    vision: true,
+    visionHint: '需选择 qwen-vl 系列，qwen-plus/turbo 不支持图片',
   },
   {
     id: 'ollama',
@@ -61,6 +78,8 @@ const DEFINITIONS: ProviderDefinition[] = [
     baseUrl: 'http://127.0.0.1:11434/v1',
     defaultModel: 'qwen2.5:7b',
     models: ['qwen2.5:7b', 'llama3.1:8b'],
+    vision: true,
+    visionHint: '取决于本地拉取的模型，llava / qwen2-vl 等支持图片',
   },
 ];
 
@@ -98,6 +117,8 @@ export interface PublicProvider {
   defaultModel: string;
   models: string[];
   configured: boolean;
+  vision: boolean;
+  visionHint?: string;
 }
 
 export interface ResolvedProvider {
@@ -106,6 +127,8 @@ export interface ResolvedProvider {
   baseUrl: string;
   apiKey?: string;
   model: string;
+  vision: boolean;
+  visionHint?: string;
 }
 
 export function listProviders(): PublicProvider[] {
@@ -115,6 +138,8 @@ export function listProviders(): PublicProvider[] {
     defaultModel: resolveModel(def),
     models: def.models,
     configured: isConfigured(def),
+    vision: def.vision,
+    visionHint: def.visionHint,
   }));
 }
 
@@ -156,5 +181,7 @@ export function resolveProvider(
     baseUrl: resolveBaseUrl(def),
     apiKey,
     model: resolveModel(def, model),
+    vision: def.vision,
+    visionHint: def.visionHint,
   };
 }

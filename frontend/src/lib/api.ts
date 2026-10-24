@@ -43,6 +43,25 @@ export interface AiGenerateResult {
   durationMs: number;
 }
 
+export interface AiRefinePatch {
+  index: number;
+  reason?: string;
+  bullets?: string[];
+  contentType?: string;
+  layout?: string | null;
+  graphic?: string | null;
+}
+
+export interface AiRefineResult {
+  skipped: boolean;
+  reason?: string;
+  patches: AiRefinePatch[];
+  warnings: string[];
+  model?: string;
+  durationMs?: number;
+  reviewed?: number;
+}
+
 export interface AiStreamHandlers {
   onSlide?: (slide: Slide, index: number) => void;
   onWarning?: (message: string) => void;
@@ -156,6 +175,13 @@ export const api = {
       request<{ provider: string; models: string[] }>('/api/ai/models', {
         method: 'POST',
         body: JSON.stringify({ provider: input.provider, apiKey: input.apiKey }),
+      }),
+
+    /** 第二轮视觉复核：把每页截图发给视觉模型，拿回修好的补丁 */
+    refine: (input: AiCredential & { slides: Slide[]; images: Array<{ index: number; dataUrl: string }> }) =>
+      request<AiRefineResult>('/api/ai/refine', {
+        method: 'POST',
+        body: JSON.stringify(input),
       }),
 
     ping: (input: AiCredential) =>

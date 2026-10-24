@@ -9,6 +9,8 @@ export interface AiSettings {
   keys: Record<string, string>;
   /** 内容风格 id，见 STYLE_OPTIONS */
   style: string;
+  /** 生成完成后是否自动做第二轮视觉复核 */
+  refine: boolean;
   /** true 存 localStorage，false 只存 sessionStorage（关标签页即失效） */
   remember: boolean;
 }
@@ -30,7 +32,7 @@ export const PROVIDER_FALLBACK = [
 
 const STORAGE_KEY = 'ppt.ai.settings';
 
-const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, style: 'business', remember: false };
+const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, style: 'business', refine: true, remember: false };
 
 function normalize(raw: unknown): AiSettings {
   const parsed = (raw ?? {}) as Partial<AiSettings>;
@@ -41,6 +43,7 @@ function normalize(raw: unknown): AiSettings {
     style: STYLE_OPTIONS.some((option) => option.id === parsed.style)
       ? (parsed.style as string)
       : DEFAULT_SETTINGS.style,
+    refine: parsed.refine === undefined ? DEFAULT_SETTINGS.refine : Boolean(parsed.refine),
     remember: Boolean(parsed.remember),
   };
 }

@@ -4,6 +4,8 @@ import { AppError } from '../middleware/errorHandler';
 import { listProviders, resolveProvider } from '../ai/providers';
 import { chatCompletion, listModels, streamChatCompletion, type ChatMessage } from '../ai/client';
 import { generateSlides, generateSlidesStream } from '../ai/generate';
+import { refineSlides } from '../ai/refine';
+import type { Slide } from '../../shared/types/api';
 
 const router = Router();
 
@@ -146,6 +148,68 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
     }
   } finally {
     res.end();
+  }
+});
+
+/**
+ * POST /api/ai/refine
+ * 第二轮视觉复核：前端把每页渲染成图片发来，这里转发给视觉模型，返回经过校验的补丁。
+ * 供应商没有视觉能力时返回 skipped=true，由前端静默保留初版。
+ */
+const refineSchema = z.object({
+  provider: z.string().max(64).optional(),
+  model: z.string().max(128).optional(),
+  apiKey: z.string().max(512).optional(),
+  slides: z.array(z.record(z.any())).min(1).max(60),
+  images: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).max(59),
+        dataUrl: z.string().startsWith('data:image/').max(4_000_000),
+      }),
+    )
+    .min(1)
+    .max(60),
+});
+
+router.post('/refine', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const input = refineSchema.parse(req.body);
+    const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    const provider = resolveProvider(input.provider, input.model, input.apiKey || headerKey);
+
+    if (!provider.vision) {
+      res.json({
+        success: true,
+        data: {
+          skipped: true,
+          reason: provider.visionHint ?? `${provider.label} 没有视觉能力，已跳过视觉复核`,
+          patches: [],
+          warnings: [],
+          reviewed: 0,
+        },
+      });
+      return;
+    }
+
+    const result = await refineSlides({
+      provider,
+      slides: input.slides as unknown as Slide[],
+      // z.infer 在当前 zod 版本下把字段推成可选，运行时值已由 schema 保证
+      images: input.images as Array<{ index: number; dataUrl: string }>,
+    });
+
+    console.log(
+      '[ai/refine] provider=%s model=%s reviewed=%d patches=%d ms=%d',
+      provider.id,
+      result.model,
+      result.reviewed,
+      result.patches.length,
+      result.durationMs,
+    );
+    res.json({ success: true, data: { skipped: false, ...result } });
+  } catch (err) {
+    next(err);
   }
 });
 

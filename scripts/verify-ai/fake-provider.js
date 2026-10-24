@@ -68,8 +68,17 @@ const server = http.createServer((req, res) => {
 
     const payload = JSON.parse(body || '{}');
     const messages = payload.messages || [];
-    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join(' ');
-    const user = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' ');
+    // content 可能是字符串，也可能是多模态 parts 数组
+    const textOf = (m) =>
+      Array.isArray(m.content)
+        ? m.content.filter((part) => part.type === 'text').map((part) => part.text).join(' ')
+        : String(m.content ?? '');
+    const imageCount = messages.reduce(
+      (count, m) => count + (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url').length : 0),
+      0,
+    );
+    const system = messages.filter((m) => m.role === 'system').map(textOf).join(' ');
+    const user = messages.filter((m) => m.role === 'user').map(textOf).join(' ');
     const isGenerate = system.includes('演示文稿内容策划');
     const styleMatch = system.match(/本次风格：([^—-]+?)\s*——/);
     const styleLabel = styleMatch ? styleMatch[1].trim() : '(none)';
@@ -83,6 +92,33 @@ const server = http.createServer((req, res) => {
       styleLabel,
       user.length,
     );
+
+    if (system.includes('演示文稿版式审校员')) {
+      console.log('REFINE images=%d text=%s', imageCount, user.slice(0, 40));
+      const indexMatch = user.match(/第 (\d+)\//);
+      const index = indexMatch ? Number(indexMatch[1]) - 1 : 0;
+      let patches = [];
+      if (index === 0) {
+        patches = [{ index, reason: '要点拥挤', bullets: ['改后要点一', '改后要点二'], contentType: 'T2' }];
+      } else if (index === 1) {
+        // T6 需要数字支撑，当前内容没有，应被服务端丢弃
+        patches = [{ index, reason: '改成表格', contentType: 'T6' }];
+      } else if (index === 2) {
+        // columns-3 需要 3 条要点，当前只有 2 条，应被服务端丢弃
+        patches = [{ index, reason: '加图形', graphic: 'columns-3' }];
+      } else {
+        patches = [{ index: 99, reason: '越界补丁' }];
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          id: 'chatcmpl-refine',
+          model: payload.model,
+          choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(patches) }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 900, completion_tokens: 80, total_tokens: 980 },
+        }),
+      );
+    }
 
     if (!isGenerate) {
       if (payload.stream) {

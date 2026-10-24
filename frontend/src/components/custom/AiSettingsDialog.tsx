@@ -222,6 +222,22 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
 
           <div className="flex items-center justify-between rounded-md border p-3">
             <div className="space-y-0.5">
+              <Label htmlFor="ai-refine">生成后视觉复核</Label>
+              <p className="text-xs text-muted-foreground">
+                {('vision' in current ? Boolean((current as { vision?: boolean }).vision) : true)
+                  ? '把每页截图发回模型修正版面，会多一次逐页调用'
+                  : (current as { visionHint?: string }).visionHint ?? '当前平台没有视觉能力，开启也会被跳过'}
+              </p>
+            </div>
+            <Switch
+              id="ai-refine"
+              checked={settings.refine}
+              onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, refine: checked }))}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-md border p-3">
+            <div className="space-y-0.5">
               <Label htmlFor="ai-remember">记住密钥</Label>
               <p className="text-xs text-muted-foreground">关闭后仅在当前标签页内有效</p>
             </div>

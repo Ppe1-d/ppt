@@ -6,7 +6,8 @@ import { parseOutline } from '@shared/lib/outlineParser';
 import { computeDensity, computeMetrics, newId } from '@shared/lib/slideRules';
 import { DEFAULT_THEME_ID, contrastRatio, getTheme } from '@shared/lib/themes';
 import { api } from '@/lib/api';
-import { aiCredentials } from '@/lib/aiSettings';
+import { aiCredentials, loadAiSettings } from '@/lib/aiSettings';
+import { captureSlides } from '@/lib/captureSlides';
 
 interface HistState {
   slides: Slide[];
@@ -430,14 +431,44 @@ export function useWorkbench(paramId: string | null) {
     }
     track(result);
     setProgress(result.length);
-    const metrics = result.map((s) => computeMetrics(s, aspect));
+
+    // 第二轮：把每页截图发回视觉模型，按补丁修正版面。失败或模型无视觉能力时静默保留初版。
+    let finals = result;
+    const settings = loadAiSettings();
+    if (settings.refine) {
+      try {
+        const shots = await captureSlides(result, getTheme(themeId), aspect);
+        const review = await api.ai.refine({ ...aiCredentials(settings), slides: result, images: shots });
+        if (!review.skipped && review.patches.length > 0) {
+          finals = result.map((slide, i) => {
+            const patch = review.patches.find((item) => item.index === i);
+            if (!patch) return slide;
+            const next = { ...slide };
+            if (patch.bullets && patch.bullets.length > 0) next.bullets = patch.bullets;
+            if (patch.contentType) next.contentType = patch.contentType as Slide['contentType'];
+            if (patch.layout !== undefined) next.layout = (patch.layout ?? null) as Slide['layout'];
+            if (patch.graphic !== undefined) next.graphic = patch.graphic ?? null;
+            next.density = computeDensity(next.title, next.bullets);
+            return next;
+          });
+          track(finals);
+          toast.success(
+            `视觉复核修正了 ${review.patches.length} 页${review.model ? `（${review.model}）` : ''}`,
+          );
+        }
+      } catch {
+        // 静默保留初版：二轮失败不应影响已经生成好的页面
+      }
+    }
+
+    const metrics = finals.map((s) => computeMetrics(s, aspect));
     const theme = getTheme(themeId);
     const contrast = Math.round(contrastRatio(theme.colors.text, theme.colors.background) * 10) / 10;
     setReport({
-      pages: result.length,
+      pages: finals.length,
       avgFill: Math.round((metrics.reduce((sum, m) => sum + m.fill, 0) / Math.max(1, metrics.length)) * 100),
       overflowCount: metrics.filter((m) => m.overflow).length,
-      blankCount: result.filter((s) => !s.title.trim() && s.bullets.length === 0).length,
+      blankCount: finals.filter((s) => !s.title.trim() && s.bullets.length === 0).length,
       contrast,
       contrastOk: contrast >= 4.5,
       splitCount,

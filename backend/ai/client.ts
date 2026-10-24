@@ -1,9 +1,14 @@
 import { AppError } from '../middleware/errorHandler';
 import type { ResolvedProvider } from './providers';
 
+export type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  /** 纯文本用 string；视觉复核用 parts 数组（OpenAI 兼容格式） */
+  content: string | ChatContentPart[];
 }
 
 export interface ChatOptions {

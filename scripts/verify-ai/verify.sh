@@ -12,6 +12,7 @@ FAKE_PORT=18080
 unset DEEPSEEK_API_KEY OPENAI_API_KEY MOONSHOT_API_KEY ZHIPU_API_KEY DASHSCOPE_API_KEY
 export DEEPSEEK_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export OLLAMA_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
+export ZHIPU_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export DATABASE_URL=postgres://user:pass@127.0.0.1:5432/nodb
 export PORT=$PORT
 
@@ -49,6 +50,8 @@ js '{"provider":"deepseek","apiKey":"test-key"}' m_ok.json
 js '{"provider":"deepseek"}' m_nokey.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"GRAPHIC 图形"}' g_graphic.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"GRAPHICPROMPT 提示词"}' g_gprompt.json
+js '{"provider":"zhipu","apiKey":"test-key","slides":[{"id":"s1","title":"市场背景","bullets":["a","b"],"contentType":"T2","layout":null,"graphic":null},{"id":"s2","title":"核心痛点","bullets":["c","d","e"],"contentType":"T2","layout":null,"graphic":null},{"id":"s3","title":"下一步","bullets":["f","g"],"contentType":"T8","layout":null,"graphic":null}],"images":[{"index":0,"dataUrl":"data:image/jpeg;base64,AAAA"},{"index":1,"dataUrl":"data:image/jpeg;base64,BBBB"},{"index":2,"dataUrl":"data:image/jpeg;base64,CCCC"}]}' r_vision.json
+js '{"provider":"deepseek","apiKey":"test-key","slides":[{"id":"s1","title":"市场背景","bullets":["a","b"],"contentType":"T2","layout":null,"graphic":null}],"images":[{"index":0,"dataUrl":"data:image/jpeg;base64,AAAA"}]}' r_text.json
 
 node "$SCRIPT_DIR/fake-provider.js" > fake.log 2>&1 &
 FAKE=$!
@@ -212,6 +215,20 @@ check '未知图形被丢弃' "$(jget 'data.slides.4.graphic' < r_graphic.json)"
 check '槽位告警' "$(node -e "const j=require('./r_graphic.json');console.log(j.data.warnings.some(w=>w.includes('需要 3-3 条要点')||w.includes('需要 3 条要点')))")" 'true'
 check '未实现告警' "$(node -e "const j=require('./r_graphic.json');console.log(j.data.warnings.some(w=>w.includes('尚未实现渲染')))")" 'true'
 check '未知图形告警' "$(node -e "const j=require('./r_graphic.json');console.log(j.data.warnings.some(w=>w.includes('未知图形')))")" 'true'
+
+echo '=== 13. 二轮视觉复核 ==='
+curl -s -X POST "$B/api/ai/refine" -H 'Content-Type: application/json' --data-binary @r_text.json > r_refine_text.json
+check '纯文本供应商被跳过' "$(jget 'data.skipped' < r_refine_text.json)" 'true'
+check '跳过时保留初版说明' "$(node -e "const j=require('./r_refine_text.json');console.log(typeof j.data.reason==='string'&&j.data.reason.length>0)")" 'true'
+curl -s -X POST "$B/api/ai/refine" -H 'Content-Type: application/json' --data-binary @r_vision.json > r_refine.json
+check '视觉供应商不跳过' "$(jget 'data.skipped' < r_refine.json)" 'false'
+check '复核页数' "$(jget 'data.reviewed' < r_refine.json)" '3'
+check '合法补丁保留' "$(jget 'data.patches.length' < r_refine.json)" '1'
+check '补丁指向第 0 页' "$(jget 'data.patches.0.index' < r_refine.json)" '0'
+check '补丁内容生效' "$(jget 'data.patches.0.bullets' < r_refine.json)" '["改后要点一","改后要点二"]'
+check '非法类型补丁被丢' "$(node -e "const j=require('./r_refine.json');console.log(!j.data.patches.some(p=>p.index===1))")" 'true'
+check '槽位不符图形被丢' "$(node -e "const j=require('./r_refine.json');console.log(!j.data.patches.some(p=>p.index===2))")" 'true'
+check '记录被丢弃原因' "$(node -e "const j=require('./r_refine.json');console.log(j.data.warnings.length>=2)")" 'true'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }
