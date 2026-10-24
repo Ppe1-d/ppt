@@ -6,6 +6,7 @@ import path from 'path';
 
 import projectRoutes from './routes/projects';
 import outlineRoutes from './routes/outlines';
+import aiRoutes from './routes/ai';
 
 // Configuration
 import { SERVER_CONFIG } from './config/constants';
@@ -34,6 +35,7 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/projects', projectRoutes);
 app.use('/api/outlines', outlineRoutes);
+app.use('/api/ai', aiRoutes);
 
 /**
  * Static Files
