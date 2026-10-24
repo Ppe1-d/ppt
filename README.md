@@ -156,12 +156,21 @@ curl -X POST http://localhost:3000/api/ai/generate \
 
 ### 动效
 
-pptxgenjs 没有任何动效 API（在 `dist` 与 `types` 里搜 `transition`/`animation` 均为零命中），所以动效分两处实现：
+pptxgenjs 没有任何动效 API（`dist` 与 `types` 里搜 `transition`/`animation` 零命中），所以动效分两处：
 
-| 位置 | 做法 | 生效范围 |
-| --- | --- | --- |
-| 演示模式 | `index.css` 的 `.slide-enter` 关键帧（淡入 + 轻微上移），翻页时按 `slide.id` 重挂载触发；`prefers-reduced-motion` 时关闭 | 只在网页里 |
-| 导出 pptx | `pptxTransitions.ts`：解包 → 往每页 `slideN.xml` 的 `</p:sld>` 前插 `<p:transition>`（默认 fade，可选 push/wipe/split）→ 重新打包 | PowerPoint / WPS 里 |
+**演示模式（网页）**：`frontend/src/lib/slideTransitions.ts` 定义 7 种转场，`styles/transitions.css` 提供关键帧。旧页先退场、新页同时进场（两层渲染），演示模式左上角可切换并记忆到 localStorage。
+
+| id | 名称 | 退场 | 进场 |
+| --- | --- | --- | --- |
+| `fade` | 淡入淡出 | 淡出 | 淡入 |
+| `rise` | 上浮入场 | 淡出 | 上移淡入 |
+| `push` | 横向推进 | 左移淡出 | 从右推入 |
+| `zoom` | 缩放聚焦 | 放大淡出 | 缩小淡入 |
+| `blur` | 模糊过渡 | 模糊淡出 | 模糊淡入 |
+| `rotate` | 旋转消失 | 旋转 + 缩小淡出 | 淡入 |
+| `split` | 左右分开飞走 | 旧页裁成左右两半，分别向两侧旋转飞走 | 淡入 |
+
+**导出 pptx**：`pptxTransitions.ts` 解包 → 往每页 `slideN.xml` 的 `</p:sld>` 前插 `<p:transition>` → 重打包，支持 `fade`/`push`/`wipe`/`split`/`cover`/`zoom`/`flip`。导出时采用演示模式当前选中的转场做近似映射（旋转→flip、左右飞走→split、上浮→cover）。
 
 **不做**逐元素入场动画：那是 `<p:timing>`，结构复杂、写错容易让文件打不开。
 

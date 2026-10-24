@@ -1,0 +1,73 @@
+/**
+ * 演示模式转场关键帧。旧页先退场、新页同时进场，因此每个预设都有 enter / exit 两套。
+ * split-out（左右分开飞走）是把旧页裁成左右两半分别平移出画，见 PresentationMode 的双层渲染。
+ */
+@keyframes st-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes st-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes st-rise-in {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes st-push-in {
+  from { transform: translateX(64%); }
+  to { transform: none; }
+}
+@keyframes st-push-out {
+  from { transform: none; opacity: 1; }
+  to { transform: translateX(-32%); opacity: 0.35; }
+}
+@keyframes st-zoom-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes st-zoom-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.08); }
+}
+@keyframes st-blur-in {
+  from { opacity: 0; filter: blur(12px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes st-blur-out {
+  from { opacity: 1; filter: none; }
+  to { opacity: 0; filter: blur(12px); }
+}
+@keyframes st-rotate-out {
+  from { opacity: 1; transform: rotate(0deg) scale(1); }
+  to { opacity: 0; transform: rotate(11deg) scale(0.86); }
+}
+@keyframes st-split-left {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0.15; transform: translateX(-115%) rotate(-5deg); }
+}
+@keyframes st-split-right {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0.15; transform: translateX(115%) rotate(5deg); }
+}
+
+.st-enter-fade { animation: st-fade-in var(--st-duration, 380ms) cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.st-exit-fade { animation: st-fade-out var(--st-duration, 380ms) ease both; }
+.st-enter-rise { animation: st-rise-in var(--st-duration, 420ms) cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.st-enter-push { animation: st-push-in var(--st-duration, 460ms) cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.st-exit-push { animation: st-push-out var(--st-duration, 460ms) ease both; }
+.st-enter-zoom { animation: st-zoom-in var(--st-duration, 440ms) cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.st-exit-zoom { animation: st-zoom-out var(--st-duration, 440ms) ease both; }
+.st-enter-blur { animation: st-blur-in var(--st-duration, 520ms) ease both; }
+.st-exit-blur { animation: st-blur-out var(--st-duration, 520ms) ease both; }
+.st-exit-rotate { animation: st-rotate-out var(--st-duration, 520ms) cubic-bezier(0.4, 0, 0.7, 0.2) both; }
+.st-split-left { animation: st-split-left var(--st-duration, 560ms) cubic-bezier(0.5, 0, 0.75, 0.2) both; }
+.st-split-right { animation: st-split-right var(--st-duration, 560ms) cubic-bezier(0.5, 0, 0.75, 0.2) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-enter-fade, .st-exit-fade, .st-enter-rise, .st-enter-push, .st-exit-push,
+  .st-enter-zoom, .st-exit-zoom, .st-enter-blur, .st-exit-blur, .st-exit-rotate,
+  .st-split-left, .st-split-right {
+    animation: none;
+  }
+}

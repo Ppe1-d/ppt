@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import './styles/transitions.css';
 
 /* 演示模式翻页动效：只在网页里生效，导出 pptx 的切换效果由 pptxTransitions.ts 注入 */
 @keyframes slide-enter {

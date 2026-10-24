@@ -6,14 +6,19 @@ import JSZip from 'jszip';
  * 只能在生成后改包：解压 → 往每页 slideN.xml 的 </p:sld> 前插 <p:transition> → 重新打包。
  * 逐元素入场动画是 <p:timing>，结构复杂、写错易损坏文件，这里不做。
  */
-export type TransitionKind = 'none' | 'fade' | 'push' | 'wipe' | 'split';
+export type TransitionKind = 'none' | 'fade' | 'push' | 'wipe' | 'split' | 'cover' | 'zoom' | 'flip';
 
 const TRANSITIONS: Record<Exclude<TransitionKind, 'none'>, string> = {
   fade: '<p:transition spd="med"><p:fade/></p:transition>',
   push: '<p:transition spd="med"><p:push dir="l"/></p:transition>',
   wipe: '<p:transition spd="med"><p:wipe dir="l"/></p:transition>',
   split: '<p:transition spd="med"><p:split orient="horz" dir="out"/></p:transition>',
+  cover: '<p:transition spd="med"><p:cover dir="u"/></p:transition>',
+  zoom: '<p:transition spd="med"><p:zoom dir="in"/></p:transition>',
+  flip: '<p:transition spd="med"><p:flip dir="l"/></p:transition>',
 };
+
+export const PPTX_TRANSITION_KINDS = Object.keys(TRANSITIONS) as TransitionKind[];
 
 export interface TransitionsResult {
   data: ArrayBuffer;

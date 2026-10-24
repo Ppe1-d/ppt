@@ -6,6 +6,7 @@ import type { Slide } from '@shared/types/api';
 import { getTheme, themeContrast } from '@shared/lib/themes';
 import { useWorkbench } from '@/hooks/useWorkbench';
 import { exportPptx } from '@/lib/pptxExport';
+import { loadTransitionPreset } from '@/lib/slideTransitions';
 import AppShell from '@/components/custom/AppShell';
 import OutlinePanel from '@/components/custom/OutlinePanel';
 import ThemePanel from '@/components/custom/ThemePanel';
@@ -80,7 +81,7 @@ const Index = () => {
     }
     setExporting(true);
     try {
-      const file = await exportPptx(wb.name, wb.slides, theme, wb.aspect);
+      const file = await exportPptx(wb.name, wb.slides, theme, wb.aspect, loadTransitionPreset().pptxKind);
       await wb.setExported();
       toast.success(`已导出 ${file}`);
     } catch {

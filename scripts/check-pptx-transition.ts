@@ -49,6 +49,13 @@ async function main() {
   }
   check('每页都含切换节点', withTransition === 3, String(withTransition));
 
+  for (const kind of ['push', 'wipe', 'split', 'cover', 'zoom', 'flip'] as const) {
+    const result = await injectSlideTransitions(raw, kind);
+    const loaded = await JSZip.loadAsync(result.data);
+    const xml = await loaded.file('ppt/slides/slide1.xml')!.async('string');
+    check(`${kind} 注入成功`, result.slidesPatched === 3 && xml.includes('<p:transition'), String(result.slidesPatched));
+  }
+
   const none = await injectSlideTransitions(raw, 'none');
   check('kind=none 不修改包', none.slidesPatched === 0);
 
