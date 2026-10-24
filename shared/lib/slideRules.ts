@@ -1,4 +1,4 @@
-import type { AspectRatio, ContentTypeCode, Density, LayoutId, Slide } from '../types/api';
+import type { AspectRatio, ContentTypeCode, Density, EmphasisLevel, LayoutId, Slide } from '../types/api';
 
 export const TYPE_META: Record<ContentTypeCode, { name: string; short: string }> = {
   T1: { name: '封面 / 章节页', short: '章节' },
@@ -17,12 +17,23 @@ export const LAYOUT_META: Record<LayoutId, { name: string }> = {
   list: { name: '单栏列表' },
   'two-col': { name: '双栏' },
   visual: { name: '图文并排' },
+  cards: { name: '卡片网格' },
+  numbered: { name: '编号清单' },
 };
 
-export const LAYOUT_IDS: LayoutId[] = ['center', 'list', 'two-col', 'visual'];
+export const LAYOUT_IDS: LayoutId[] = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered'];
 
 export function newId(prefix = 's'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** 重要程度对应的字号倍率：强调放大约 1/4，弱化收小约 1/6 */
+export const EMPHASIS_SCALE: Record<EmphasisLevel, number> = { key: 1.24, normal: 1, muted: 0.84 };
+
+/** 把 emphasis 对齐到 bullets：缺位补 normal，多余截掉 */
+export function normalizeEmphasis(slide: Pick<Slide, 'bullets' | 'emphasis'>): EmphasisLevel[] {
+  const list = slide.emphasis ?? [];
+  return slide.bullets.map((_, i) => list[i] ?? 'normal');
 }
 
 export function computeDensity(title: string, bullets: string[]): Density {
@@ -42,11 +53,16 @@ export function resolveLayout(slide: Pick<Slide, 'contentType' | 'density' | 'la
   if (slide.density === 'dense') return 'two-col';
   if (['T3', 'T4', 'T5', 'T6', 'T9'].includes(slide.contentType)) return 'visual';
   if (slide.density === 'sparse') return 'center';
+  if (slide.bullets.length >= 5) return 'cards';
   return 'list';
 }
 
 const BASE_FONT: Record<Density, number> = { sparse: 2.7, moderate: 2.2, dense: 1.9 };
 const SCALE_STEPS = [1, 0.95, 0.9, 0.85, 0.8];
+/** 内容偏少时按这些档位放大字号，避免版面大片留白 */
+const GROW_STEPS = [1.08, 1.18, 1.28, 1.38];
+/** 放大上限（cqw），再大就会像海报而不是幻灯片 */
+const MAX_FONT_CQW = 3.9;
 export const MIN_FONT_CQW = 1.7;
 
 export interface LayoutMetrics {
@@ -64,11 +80,15 @@ export function computeMetrics(slide: Slide, aspect: AspectRatio): LayoutMetrics
   const colW = layout === 'center' ? 66 : layout === 'list' ? 78 : 40;
   const columnItems = layout === 'two-col' ? slide.bullets.slice(0, Math.ceil(slide.bullets.length / 2)) : slide.bullets;
   const base = BASE_FONT[slide.density];
-  const measure = (fs: number) => {
-    const perLine = Math.max(4, colW / fs);
-    const lines = columnItems.reduce((sum, b) => sum + Math.max(1, Math.ceil(b.length / perLine)), 0);
-    return lines * fs * 1.5 + columnItems.length * fs * 0.7;
-  };
+  const scales = normalizeEmphasis(slide).map((level) => EMPHASIS_SCALE[level]);
+  const scaleAt = (i: number) => scales[i] ?? 1;
+  const measure = (fs: number) =>
+    columnItems.reduce((sum, b, i) => {
+      const fsi = fs * scaleAt(i);
+      const perLine = Math.max(4, colW / fsi);
+      const lines = Math.max(1, Math.ceil(b.length / perLine));
+      return sum + lines * fsi * 1.5 + fsi * 0.7;
+    }, 0);
   let chosen = Math.max(MIN_FONT_CQW, base * SCALE_STEPS[SCALE_STEPS.length - 1]);
   let scale = SCALE_STEPS[SCALE_STEPS.length - 1];
   let overflow = true;
@@ -82,6 +102,21 @@ export function computeMetrics(slide: Slide, aspect: AspectRatio): LayoutMetrics
     }
   }
   if (slide.bullets.length === 0) overflow = false;
+
+  // 内容装得下时反向放大：目标填充约 82% 高度，减少「一页几句话占半个屏」的空洞感
+  if (!overflow && slide.bullets.length > 0 && layout !== 'center') {
+    for (const growth of GROW_STEPS) {
+      const fs = chosen * growth;
+      if (fs > MAX_FONT_CQW) break;
+      if (measure(fs) <= avail * 0.82) {
+        chosen = fs;
+        scale *= growth;
+      } else {
+        break;
+      }
+    }
+  }
+
   const fill = slide.bullets.length === 0 ? 0.3 : Math.min(1, measure(chosen) / avail);
   return { layout, fontCqw: chosen, scale, overflow, fill };
 }

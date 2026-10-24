@@ -73,6 +73,16 @@ const DEFINITIONS: ProviderDefinition[] = [
     visionHint: '需选择 qwen-vl 系列，qwen-plus/turbo 不支持图片',
   },
   {
+    id: 'gemini',
+    label: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    apiKeyEnv: 'GEMINI_API_KEY',
+    defaultModel: 'gemini-2.5-flash',
+    models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'],
+    vision: true,
+    visionHint: 'flash / pro 系列本身就支持图片，二轮视觉复核可直接用',
+  },
+  {
     id: 'ollama',
     label: 'Ollama 本地',
     baseUrl: 'http://127.0.0.1:11434/v1',

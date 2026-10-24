@@ -32,6 +32,8 @@ export interface AiCredential {
   model?: string;
   apiKey?: string;
   style?: string;
+  /** 手动声明模型支持看图 */
+  forceVision?: boolean;
 }
 
 export interface AiGenerateResult {

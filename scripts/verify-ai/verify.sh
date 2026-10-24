@@ -52,6 +52,10 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"GRAPHIC 图形"}' 
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"GRAPHICPROMPT 提示词"}' g_gprompt.json
 js '{"provider":"zhipu","apiKey":"test-key","slides":[{"id":"s1","title":"市场背景","bullets":["a","b"],"contentType":"T2","layout":null,"graphic":null},{"id":"s2","title":"核心痛点","bullets":["c","d","e"],"contentType":"T2","layout":null,"graphic":null},{"id":"s3","title":"下一步","bullets":["f","g"],"contentType":"T8","layout":null,"graphic":null}],"images":[{"index":0,"dataUrl":"data:image/jpeg;base64,AAAA"},{"index":1,"dataUrl":"data:image/jpeg;base64,BBBB"},{"index":2,"dataUrl":"data:image/jpeg;base64,CCCC"}]}' r_vision.json
 js '{"provider":"deepseek","apiKey":"test-key","slides":[{"id":"s1","title":"市场背景","bullets":["a","b"],"contentType":"T2","layout":null,"graphic":null}],"images":[{"index":0,"dataUrl":"data:image/jpeg;base64,AAAA"}]}' r_text.json
+js '{"provider":"deepseek","apiKey":"test-key","forceVision":true,"slides":[{"id":"s1","title":"市场背景","bullets":["a","b"],"contentType":"T2","layout":null,"graphic":null}],"images":[{"index":0,"dataUrl":"data:image/jpeg;base64,AAAA"}]}' r_force.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"DIVERSE 版式"}' g_diverse.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"CARDS 卡片"}' g_cards.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"EMPHASIS 层级"}' g_emph.json
 
 node "$SCRIPT_DIR/fake-provider.js" > fake.log 2>&1 &
 FAKE=$!
@@ -85,10 +89,11 @@ jget() { node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{co
 
 echo '=== 1. 供应商列表 ==='
 curl -s "$B/api/ai/providers" > r_list.json
-check '数量' "$(jget 'data.length' < r_list.json)" '6'
-check '第6个 id' "$(jget 'data.5.id' < r_list.json)" 'ollama'
+check '数量' "$(jget 'data.length' < r_list.json)" '7'
+check '含 gemini' "$(node -e "const j=require('./r_list.json');console.log(j.data.some(p=>p.id==='gemini'&&p.vision===true))")" 'true'
 check 'deepseek 服务端未配密钥' "$(jget 'data.1.configured' < r_list.json)" 'false'
-check 'ollama 无需密钥' "$(jget 'data.5.configured' < r_list.json)" 'true'
+check 'deepseek 无视觉能力' "$(jget 'data.1.vision' < r_list.json)" 'false'
+check 'ollama 无需密钥' "$(jget 'data.6.configured' < r_list.json)" 'true'
 
 echo '=== 2. /chat 基本路径 ==='
 curl -s -X POST "$B/api/ai/chat" -H 'Content-Type: application/json' --data-binary @p_chat.json > r_chat.json
@@ -229,6 +234,16 @@ check '补丁内容生效' "$(jget 'data.patches.0.bullets' < r_refine.json)" '[
 check '非法类型补丁被丢' "$(node -e "const j=require('./r_refine.json');console.log(!j.data.patches.some(p=>p.index===1))")" 'true'
 check '槽位不符图形被丢' "$(node -e "const j=require('./r_refine.json');console.log(!j.data.patches.some(p=>p.index===2))")" 'true'
 check '记录被丢弃原因' "$(node -e "const j=require('./r_refine.json');console.log(j.data.warnings.length>=2)")" 'true'
+
+echo '=== 14. 版式与字号层级 ==='
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_diverse.json > r_diverse.json
+check '纯文字页版式不再单一' "$(node -e "const j=require('./r_diverse.json');const l=j.data.slides.map(s=>s.layout);console.log(new Set(l).size>=2)")" 'true'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_cards.json > r_cards.json
+check '模型指定 cards 被保留' "$(jget 'data.slides.0.layout' < r_cards.json)" 'cards'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_emph.json > r_emph.json
+check 'emphasis 透传' "$(jget 'data.slides.0.emphasis' < r_emph.json)" '["key","muted","normal"]'
+curl -s -X POST "$B/api/ai/refine" -H 'Content-Type: application/json' --data-binary @r_force.json > r_force_out.json
+check '强制视觉覆盖生效' "$(jget 'data.skipped' < r_force_out.json)" 'false'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

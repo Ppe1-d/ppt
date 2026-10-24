@@ -11,6 +11,8 @@ export interface AiSettings {
   style: string;
   /** 生成完成后是否自动做第二轮视觉复核 */
   refine: boolean;
+  /** 手动声明当前模型支持看图（用于注册表未标记视觉能力的平台或自建网关） */
+  visionOverride: boolean;
   /** true 存 localStorage，false 只存 sessionStorage（关标签页即失效） */
   remember: boolean;
 }
@@ -32,7 +34,7 @@ export const PROVIDER_FALLBACK = [
 
 const STORAGE_KEY = 'ppt.ai.settings';
 
-const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, style: 'business', refine: true, remember: false };
+const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, style: 'business', refine: true, visionOverride: false, remember: false };
 
 function normalize(raw: unknown): AiSettings {
   const parsed = (raw ?? {}) as Partial<AiSettings>;
@@ -44,6 +46,7 @@ function normalize(raw: unknown): AiSettings {
       ? (parsed.style as string)
       : DEFAULT_SETTINGS.style,
     refine: parsed.refine === undefined ? DEFAULT_SETTINGS.refine : Boolean(parsed.refine),
+    visionOverride: parsed.visionOverride === undefined ? DEFAULT_SETTINGS.visionOverride : Boolean(parsed.visionOverride),
     remember: Boolean(parsed.remember),
   };
 }
@@ -78,5 +81,6 @@ export function aiCredentials(settings: AiSettings = loadAiSettings()) {
     model: settings.models[settings.provider] || undefined,
     apiKey: settings.keys[settings.provider] || undefined,
     style: settings.style,
+    forceVision: settings.visionOverride || undefined,
   };
 }

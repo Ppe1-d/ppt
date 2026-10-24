@@ -3,7 +3,7 @@ import { AppError } from '../middleware/errorHandler';
 import { computeDensity, newId, resolveLayout } from '../../shared/lib/slideRules';
 import { findGraphic, fitsGraphicSlots } from '../../shared/lib/graphics';
 import { fitsType } from '../../shared/lib/typeFit';
-import type { ContentTypeCode, Slide } from '../../shared/types/api';
+import type { ContentTypeCode, LayoutId, Slide } from '../../shared/types/api';
 import { chatCompletion, streamChatCompletion } from './client';
 import { createObjectStreamExtractor } from './jsonStream';
 import { buildSlidePrompt } from './prompt';
@@ -11,13 +11,15 @@ import { resolveStyle, type SlideStyle } from '../../shared/lib/styles';
 import type { ResolvedProvider } from './providers';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
+const LAYOUT_CODES = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered'] as const;
 
 const aiSlideSchema = z.object({
   title: z.string().min(1).max(120),
   bullets: z.array(z.string().min(1).max(300)).min(1).max(8),
   contentType: z.enum(TYPE_CODES).optional(),
-  layout: z.enum(['center', 'list', 'two-col', 'visual']).nullish(),
+  layout: z.enum(LAYOUT_CODES).nullish(),
   graphic: z.string().max(32).nullish(),
+  emphasis: z.array(z.enum(['key', 'normal', 'muted'])).max(8).optional(),
 });
 
 const aiPayloadSchema = z.union([
@@ -60,6 +62,7 @@ function toSlide(
     density: computeDensity(title, bullets),
     layout: raw.layout ?? null,
     graphic,
+    emphasis: raw.emphasis?.slice(0, bullets.length),
     edited: false,
   };
 }
@@ -102,6 +105,32 @@ function extractJson(text: string): unknown {
     return JSON.parse(slice);
   } catch {
     throw new AppError(`模型输出的 JSON 无法解析：${slice.slice(0, 200)}`, 502, 'AI_OUTPUT_INVALID');
+  }
+}
+
+/**
+ * 版式多样性：模型没指定 layout 的纯文字页，按池子轮换，避免整份稿子都是同一种列表。
+ * 只动 T2/T8 且有 3-6 条要点、非 dense、无图形的页，其余保持原样。
+ */
+function diversifyLayouts(slides: Slide[]): void {
+  const pool: LayoutId[] = ['list', 'cards', 'numbered', 'two-col'];
+  let cursor = 0;
+  let prev: LayoutId | null = null;
+
+  for (const slide of slides) {
+    const current = resolveLayout(slide);
+    const textLike = (slide.contentType === 'T2' || slide.contentType === 'T8') && !slide.graphic;
+    if (!slide.layout && textLike && slide.density !== 'dense' && slide.bullets.length >= 3 && slide.bullets.length <= 6) {
+      for (let k = 0; k < pool.length; k++) {
+        const candidate = pool[(cursor + k) % pool.length];
+        if (candidate !== prev && candidate !== current) {
+          slide.layout = candidate;
+          cursor = (cursor + k + 1) % pool.length;
+          break;
+        }
+      }
+    }
+    prev = resolveLayout(slide);
   }
 }
 
@@ -202,6 +231,7 @@ export async function generateSlides(options: GenerateOptions): Promise<Generate
   const warnings: string[] = [];
   const limit = options.maxSlides ?? items.length;
   const slides = items.slice(0, limit).map((item, index) => toSlide(item, index, warnings));
+  diversifyLayouts(slides);
   warnings.push(...collectVarietyWarnings(slides));
 
   return {
@@ -261,6 +291,7 @@ export async function* generateSlidesStream(
     }
   }
 
+  diversifyLayouts(collected);
   warnings.push(...collectVarietyWarnings(collected));
   for (const message of warnings) {
     yield { type: 'warning', message };

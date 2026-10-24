@@ -18,11 +18,12 @@ export interface Theme {
     text: string;
     textMuted: string;
   };
-  fonts: { title: string; body: string; stack: string };
+  fonts: { title: string; body: string; stack: string; titleStack?: string };
 }
 
 const YAHEI = '"Microsoft YaHei", "PingFang SC", "Source Han Sans SC", "Noto Sans SC", system-ui, sans-serif';
 const SONG = '"SimSun", "Songti SC", "Source Han Serif SC", "Noto Serif SC", serif';
+const KAI = '"KaiTi", "Kaiti SC", "STKaiti", serif';
 
 export const THEMES: Theme[] = [
   {
@@ -43,7 +44,7 @@ export const THEMES: Theme[] = [
     keywords: ['创意', '设计', '品牌', '产品', '发布', '用户', '体验', '营销', '故事'],
     dataFriendly: false,
     colors: { primary: '#7C3AED', secondary: '#111827', accent: '#DB2777', background: '#FDF2F8', surface: '#FFFFFF', text: '#111827', textMuted: '#4B5563' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'SimSun', body: 'Microsoft YaHei', stack: YAHEI, titleStack: SONG },
   },
   {
     id: 'academic-green',
@@ -63,7 +64,7 @@ export const THEMES: Theme[] = [
     keywords: ['技术', '架构', '代码', '平台', '数据', 'AI', '大模型', '算法', '云'],
     dataFriendly: true,
     colors: { primary: '#38BDF8', secondary: '#E2E8F0', accent: '#A78BFA', background: '#0F172A', surface: '#1E293B', text: '#F1F5F9', textMuted: '#CBD5E1' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'SimSun', body: 'Microsoft YaHei', stack: YAHEI, titleStack: SONG },
   },
   {
     id: 'warm-sunrise',
@@ -73,7 +74,7 @@ export const THEMES: Theme[] = [
     keywords: ['提案', '客户', '销售', '服务', '合作', '报价', '项目', '市场', '品牌'],
     dataFriendly: false,
     colors: { primary: '#C2410C', secondary: '#431407', accent: '#0F766E', background: '#FFF7ED', surface: '#FFFFFF', text: '#1C1917', textMuted: '#57534E' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'KaiTi', body: 'Microsoft YaHei', stack: YAHEI, titleStack: KAI },
   },
   {
     id: 'minimal-mono',
@@ -93,7 +94,7 @@ export const THEMES: Theme[] = [
     keywords: ['方案', '汇报', '高管', '战略', '数据', '深色', '夜'],
     dataFriendly: true,
     colors: { primary: '#E7AD52', secondary: '#EEEEEE', accent: '#EFCA8F', background: '#111111', surface: '#292929', text: '#EEEEEE', textMuted: '#969696' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'SimSun', body: 'Microsoft YaHei', stack: YAHEI, titleStack: SONG },
   },
   {
     id: 'dracula-violet',
@@ -113,7 +114,7 @@ export const THEMES: Theme[] = [
     keywords: ['研究', '复盘', '技术', '深色', '数据', '论文'],
     dataFriendly: true,
     colors: { primary: '#268BD2', secondary: '#EEE8D5', accent: '#72B4E2', background: '#002B36', surface: '#1A404A', text: '#93A1A1', textMuted: '#587276' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'SimSun', body: 'Microsoft YaHei', stack: YAHEI, titleStack: SONG },
   },
   {
     id: 'solar-paper',
@@ -123,7 +124,7 @@ export const THEMES: Theme[] = [
     keywords: ['论文', '答辩', '学术', '打印', '文献', '低饱和'],
     dataFriendly: true,
     colors: { primary: '#268BD2', secondary: '#4A5C63', accent: '#1B6193', background: '#FDF6E3', surface: '#FFFFFF', text: '#586E75', textMuted: '#7C8A87' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'SimSun', body: 'Microsoft YaHei', stack: YAHEI, titleStack: SONG },
   },
   {
     id: 'league-neon',
@@ -143,7 +144,7 @@ export const THEMES: Theme[] = [
     keywords: ['方案', '简报', '稳重', '米色', '棕金', '内部'],
     dataFriendly: false,
     colors: { primary: '#8B743D', secondary: '#333333', accent: '#61512B', background: '#F7F3DE', surface: '#FFFFFF', text: '#333333', textMuted: '#818077' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'KaiTi', body: 'Microsoft YaHei', stack: YAHEI, titleStack: KAI },
   },
   {
     id: 'serif-ink',
@@ -173,7 +174,7 @@ export const THEMES: Theme[] = [
     keywords: ['咨询', '分析', '商业', '报告', '米黄', '专业'],
     dataFriendly: true,
     colors: { primary: '#0288D1', secondary: '#455A64', accent: '#015F92', background: '#FFF8E1', surface: '#FFFFFF', text: '#455A64', textMuted: '#8F9996' },
-    fonts: { title: 'Microsoft YaHei', body: 'Microsoft YaHei', stack: YAHEI },
+    fonts: { title: 'KaiTi', body: 'Microsoft YaHei', stack: YAHEI, titleStack: KAI },
   },
   {
     id: 'uncover-slate',

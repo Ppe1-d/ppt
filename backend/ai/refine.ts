@@ -7,7 +7,7 @@ import type { ContentTypeCode, Slide } from '../../shared/types/api';
 import type { ResolvedProvider } from './providers';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
-const LAYOUTS = ['center', 'list', 'two-col', 'visual'] as const;
+const LAYOUTS = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered'] as const;
 
 const patchSchema = z.object({
   index: z.number().int().min(0).max(200),
@@ -16,6 +16,7 @@ const patchSchema = z.object({
   contentType: z.enum(TYPE_CODES).optional(),
   layout: z.enum(LAYOUTS).nullish(),
   graphic: z.string().max(32).nullish(),
+  emphasis: z.array(z.enum(['key', 'normal', 'muted'])).max(8).optional(),
 });
 
 const payloadSchema = z.union([z.array(patchSchema), z.object({ patches: z.array(patchSchema) })]);
@@ -26,8 +27,9 @@ export interface RefinePatch {
   reason?: string;
   bullets?: string[];
   contentType?: ContentTypeCode;
-  layout?: 'center' | 'list' | 'two-col' | 'visual' | null;
+  layout?: 'center' | 'list' | 'two-col' | 'visual' | 'cards' | 'numbered' | null;
   graphic?: string | null;
+  emphasis?: Array<'key' | 'normal' | 'muted'>;
 }
 
 export interface RefineInput {
@@ -66,6 +68,7 @@ function buildMessages(slide: Slide, index: number, total: number, dataUrl: stri
 
 规则：
 - 只写需要改的字段，没改的字段不要出现
+- emphasis 与 bullets 等长，取值 key / normal / muted，用来拉开字号层级
 - 不要修改事实、数字、专有名词，不要为了"更好看"而重写全部内容
 - bullets 最多 8 条，每条不超过 40 字
 - contentType 只能是 ${TYPE_CODES.join('/')}，layout 只能是 ${LAYOUTS.join('/')}
@@ -115,6 +118,10 @@ function sanitizePatch(raw: z.infer<typeof patchSchema>, slides: Slide[]): { pat
     }
   }
 
+  if (raw.emphasis) {
+    patch.emphasis = raw.emphasis.slice(0, effectiveBullets.length);
+  }
+
   if (raw.layout !== undefined) {
     patch.layout = raw.layout ?? null;
   }
@@ -133,7 +140,8 @@ function sanitizePatch(raw: z.infer<typeof patchSchema>, slides: Slide[]): { pat
     }
   }
 
-  const hasChange = patch.bullets || patch.contentType || patch.layout !== undefined || patch.graphic !== undefined;
+  const hasChange =
+    patch.bullets || patch.contentType || patch.layout !== undefined || patch.graphic !== undefined || patch.emphasis;
   if (!hasChange) return { warning: `第 ${raw.index + 1} 页补丁没有有效改动${notes.length ? `（${notes.join('；')}）` : ''}` };
   return { patch, warning: notes.length ? `第 ${raw.index + 1} 页部分字段被丢弃：${notes.join('；')}` : undefined };
 }

@@ -118,6 +118,21 @@ curl -X POST http://localhost:3000/api/ai/generate \
 
 16 套主题（`shared/lib/themes.ts`），按 business / academic / creative / minimal 四类场景分布。原有 6 套之外，另 10 套的配色从 reveal.js 5.1.0 与 marp-core 的公开主题 CSS 中提取，来源、提取规则与派生色说明见 [docs/style-references.md](docs/style-references.md)。全部 16 套的正文对比度均达到 WCAG AA。
 
+### 字号与字体层级
+
+同一页不再所有要点一个字号，`Slide.emphasis` 与 `bullets` 等长，取值：
+
+| 级别 | 字号倍率 | 字重 | 字体 |
+| --- | --- | --- | --- |
+| `key` | 1.24 | 700 | 标题字体（宋体/楷体的主题会明显不同） |
+| `normal` | 1.0 | 500 | 正文字体 |
+| `muted` | 0.84 | 400 | 正文字体 + 弱化色 |
+
+- 生成时由模型标注，prompt 要求「至少标 1 条 key 或 muted，不要整页同一字号」。
+- 二轮复核的补丁也能改 `emphasis`，同样按 bullets 长度截断。
+- 主题新增 `fonts.titleStack`：`academic-green`、`creative-minimal`、`solar-paper`、`moon-indigo`、`night-amber` 用宋体标题，`warm-sunrise`、`beige-classic`、`gaia-blue` 用楷体，其余黑体。
+- 字号自适应补了「内容少就放大」：装得下时按 1.08/1.18/1.28/1.38 档放大到填充约 82% 高度，上限 3.9cqw，减少半页空白。
+
 ### 图形库
 
 图形由代码绘制，不用第三方素材：预览走 HTML/SVG（`SlideGraphic.tsx`），导出走 pptxgenjs 原生形状（`pptxExport.ts` 的 `drawGraphic`），因此图形跟随主题变色、导出件里仍是矢量可编辑，也没有版权问题。

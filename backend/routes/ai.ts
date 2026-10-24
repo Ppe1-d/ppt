@@ -161,6 +161,8 @@ const refineSchema = z.object({
   model: z.string().max(128).optional(),
   apiKey: z.string().max(512).optional(),
   slides: z.array(z.record(z.any())).min(1).max(60),
+  /** 用户手动声明当前模型支持看图，覆盖注册表里的能力标记 */
+  forceVision: z.boolean().optional(),
   images: z
     .array(
       z.object({
@@ -178,7 +180,7 @@ router.post('/refine', async (req: Request, res: Response, next: NextFunction) =
     const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
     const provider = resolveProvider(input.provider, input.model, input.apiKey || headerKey);
 
-    if (!provider.vision) {
+    if (!provider.vision && !input.forceVision) {
       res.json({
         success: true,
         data: {

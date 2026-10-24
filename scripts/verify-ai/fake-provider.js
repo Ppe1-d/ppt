@@ -149,6 +149,23 @@ const server = http.createServer((req, res) => {
         contentType: 'T2',
         layout: 'list',
       }));
+    else if (user.includes('DIVERSE'))
+      slides = Array.from({ length: 6 }, (_, i) => ({
+        title: `并列要点 ${i + 1}`,
+        bullets: ['第一条要点内容', '第二条要点内容', '第三条要点内容'],
+        contentType: 'T2',
+      }));
+    else if (user.includes('CARDS'))
+      slides = [{ title: '卡片版式', bullets: ['甲', '乙', '丙', '丁'], contentType: 'T2', layout: 'cards' }];
+    else if (user.includes('EMPHASIS'))
+      slides = [
+        {
+          title: '层级演示',
+          bullets: ['关键结论要放大', '背景信息可以弱化', '普通要点保持常规'],
+          contentType: 'T2',
+          emphasis: ['key', 'muted', 'normal'],
+        },
+      ];
     else if (user.includes('GRAPHICPROMPT'))
       slides = [
         {

@@ -54,6 +54,20 @@ function LayoutThumb({ layout }: { layout: LayoutId }) {
           <div className="h-5 rounded-sm border border-[var(--sp-primary)]/40 bg-[var(--sp-primary)]/10" />
         </div>
       )}
+      {layout === 'cards' && (
+        <div className="grid w-full grid-cols-2 gap-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-3.5 rounded-sm border border-[var(--sp-primary)]/30 bg-[var(--sp-primary)]/10" />
+          ))}
+        </div>
+      )}
+      {layout === 'numbered' && (
+        <div className="flex w-full flex-col gap-1">
+          <div className="flex items-center gap-1.5"><span className="text-[7px] font-bold text-[var(--sp-primary)]">01</span><div className={`${bar} w-3/5`} /></div>
+          <div className="flex items-center gap-1.5"><span className="text-[7px] font-bold text-[var(--sp-primary)]">02</span><div className={`${bar} w-2/3`} /></div>
+          <div className="flex items-center gap-1.5"><span className="text-[7px] font-bold text-[var(--sp-primary)]">03</span><div className={`${bar} w-1/2`} /></div>
+        </div>
+      )}
     </div>
   );
 }

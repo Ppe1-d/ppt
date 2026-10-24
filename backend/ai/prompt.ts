@@ -23,11 +23,12 @@ export function buildSlidePrompt({ outlineText, style, maxSlides, aspect }: Prom
 
 输出格式（严格遵守）：
 - 只输出一个 JSON 数组，第一个字符是 "["，最后一个字符是 "]"；不要解释文字，不要 markdown 代码块
-- 数组每个元素的字段为：{"title":"页面标题","bullets":["要点一","要点二"],"contentType":"T2","layout":"list"}
+- 数组每个元素的字段为：{"title":"页面标题","bullets":["要点一","要点二"],"emphasis":["key","normal"],"contentType":"T2","layout":"list"}
+- emphasis 与 bullets 等长，取值 key（需要强调，最多 2 条）、normal、muted（背景信息、可弱化）；整页要有层级，不要全部 normal
 - 按页面顺序逐个输出，一个页面对象写完整后再写下一个，页面对象内部不要插入注释
 
 contentType 取值：${typeList}
-layout 取值：center（居中大字）、list（单栏列表）、two-col（双栏）、visual（图文并排）
+layout 取值：center（居中大字）、list（单栏列表）、two-col（双栏）、visual（图文并排）、cards（卡片网格）、numbered（编号清单）
 graphic 可选，取值与槽位：${graphicsForPrompt()}
 - graphic 只在页面确实适合图解时填写，要点数必须落在该图形后面的槽位区间内，否则不要写这个字段
 - 封面、金句、纯文字结论页不要填 graphic
@@ -42,7 +43,7 @@ ${aspect ? `- 版式比例：${aspect}\n` : ''}
 版面必须多样，不要每页一个样：
 - 连续两页不要用同一个 contentType，也不要连续两页用同一个 layout
 - T2 要点列表不超过总页数的三分之一，其余页面请用能体现内容关系的类型
-- 同一页要点超过 4 条时用 two-col，2 到 3 条短句用 center，需要配图或示意时用 visual，顺序罗列用 list
+- 同一页要点超过 4 条时用 two-col 或 cards，2 到 3 条短句用 center，需要配图或示意时用 visual，顺序罗列用 list，强调先后或序号时用 numbered
 
 类型与内容必须匹配，不匹配请改用 T2：
 - T3 数据对比、T9 图表趋势、T6 表格：页面里必须写出具体数字（没有数字就换类型，不要硬凑）
@@ -51,6 +52,7 @@ ${aspect ? `- 版式比例：${aspect}\n` : ''}
 - T1 封面/章节：要点不超过 3 条，只用于开篇或章节分隔
 
 其他要求：
+- 同一页要点要有字号层级：至少标 1 条 key 或 muted，不要整页同一字号
 - 保留大纲中的数字与专有名词，不要编造未出现的统计口径
 - 页面之间不要重复内容
 - 输出语言与大纲一致`;

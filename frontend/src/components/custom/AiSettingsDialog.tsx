@@ -238,6 +238,20 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
 
           <div className="flex items-center justify-between rounded-md border p-3">
             <div className="space-y-0.5">
+              <Label htmlFor="ai-vision">当前模型支持看图</Label>
+              <p className="text-xs text-muted-foreground">
+                注册表没标记视觉能力的平台或自建网关可在这里手动开启，开启后二轮复核照常发送截图
+              </p>
+            </div>
+            <Switch
+              id="ai-vision"
+              checked={settings.visionOverride}
+              onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, visionOverride: checked }))}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-md border p-3">
+            <div className="space-y-0.5">
               <Label htmlFor="ai-remember">记住密钥</Label>
               <p className="text-xs text-muted-foreground">关闭后仅在当前标签页内有效</p>
             </div>

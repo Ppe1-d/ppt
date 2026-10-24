@@ -21,7 +21,9 @@ export interface ApiEnvelope<T> {
 
 export type ContentTypeCode = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | 'T8' | 'T9';
 export type Density = 'sparse' | 'moderate' | 'dense';
-export type LayoutId = 'center' | 'list' | 'two-col' | 'visual';
+/** 要点的重要程度：key 强调（放大加粗）、normal 常规、muted 弱化（缩小变灰） */
+export type EmphasisLevel = 'key' | 'normal' | 'muted';
+export type LayoutId = 'center' | 'list' | 'two-col' | 'visual' | 'cards' | 'numbered';
 export type AspectRatio = '16:9' | '4:3';
 export type ProjectStatus = 'draft' | 'generated' | 'exported';
 
@@ -29,6 +31,8 @@ export interface Slide {
   id: string;
   title: string;
   bullets: string[];
+  /** 与 bullets 一一对应的重要程度；缺省视为 normal，长度不足时按 normal 补齐 */
+  emphasis?: EmphasisLevel[];
   contentType: ContentTypeCode;
   alternatives: ContentTypeCode[];
   confidence: number;

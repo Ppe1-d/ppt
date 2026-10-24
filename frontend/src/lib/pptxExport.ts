@@ -1,5 +1,5 @@
 import type { AspectRatio, Slide } from '@shared/types/api';
-import { computeMetrics } from '@shared/lib/slideRules';
+import { EMPHASIS_SCALE, computeMetrics, normalizeEmphasis } from '@shared/lib/slideRules';
 import { findGraphic, fitsGraphicSlots, type GraphicDef } from '@shared/lib/graphics';
 import { bandBox, gridRects, pyramidRects, rowRects } from '@shared/lib/graphicGeometry';
 import type { Theme } from '@shared/lib/themes';
@@ -148,8 +148,23 @@ export async function exportPptx(
       s.addText(slide.title, { x: padX + 0.25, y: 0.55, w: bodyW - 0.25, h: 0.95, fontFace: theme.fonts.title, fontSize: titlePt, bold: true, color: hex(c.secondary), valign: 'middle', fit: 'shrink' });
       const top = 1.9;
       const bodyH = H - top - 0.9;
-      const makeBullets = (items: string[], bullet: boolean) =>
-        items.map((b) => ({ text: b, options: { bullet, breakLine: true, paraSpaceAfter: 10 } }));
+      const emphasis = normalizeEmphasis(slide);
+      const makeBullets = (items: string[], bullet: boolean, offset = 0) =>
+        items.map((b, i) => {
+          const level = emphasis[offset + i] ?? 'normal';
+          return {
+            text: b,
+            options: {
+              bullet,
+              breakLine: true,
+              paraSpaceAfter: 10,
+              fontSize: Math.round(bodyPt * EMPHASIS_SCALE[level]),
+              fontFace: level === 'key' ? theme.fonts.title : theme.fonts.body,
+              bold: level === 'key',
+              color: level === 'muted' ? hex(c.textMuted) : hex(c.text),
+            },
+          };
+        });
       const textOpts = { fontFace: theme.fonts.body, fontSize: bodyPt, color: hex(c.text), valign: 'top' as const, fit: 'shrink' as const };
       const graphic = findGraphic(slide.graphic);
       if (graphic && fitsGraphicSlots(graphic, slide.bullets.length)) {
@@ -157,12 +172,37 @@ export async function exportPptx(
       } else if (m.layout === 'center') {
         s.addText(makeBullets(slide.bullets, false), { ...textOpts, x: padX + 0.8, y: top, w: bodyW - 1.6, h: bodyH, align: 'center', valign: 'middle' });
       } else if (m.layout === 'list') {
-        s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX, y: top, w: bodyW, h: bodyH });
+        s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX, y: top, w: bodyW, h: bodyH, valign: m.fill < 0.7 ? 'middle' : 'top' });
       } else if (m.layout === 'two-col') {
         const half = Math.ceil(slide.bullets.length / 2);
         const colW = (bodyW - 0.4) / 2;
-        s.addText(makeBullets(slide.bullets.slice(0, half), true), { ...textOpts, x: padX, y: top, w: colW, h: bodyH });
-        s.addText(makeBullets(slide.bullets.slice(half), true), { ...textOpts, x: padX + colW + 0.4, y: top, w: colW, h: bodyH });
+        const valign = m.fill < 0.7 ? ('middle' as const) : ('top' as const);
+        s.addText(makeBullets(slide.bullets.slice(0, half), true), { ...textOpts, x: padX, y: top, w: colW, h: bodyH, valign });
+        s.addText(makeBullets(slide.bullets.slice(half), true, half), { ...textOpts, x: padX + colW + 0.4, y: top, w: colW, h: bodyH, valign });
+      } else if (m.layout === 'cards') {
+        const count = slide.bullets.length;
+        const cols = count <= 2 ? count : 2;
+        const rows = Math.ceil(count / cols);
+        const gap = 0.25;
+        const cardW = (bodyW - gap * (cols - 1)) / cols;
+        const cardH = Math.min(1.5, (bodyH - gap * (rows - 1)) / rows);
+        const offsetY = top + (bodyH - (cardH * rows + gap * (rows - 1))) / 2;
+        slide.bullets.forEach((item, i) => {
+          const cx = padX + (i % cols) * (cardW + gap);
+          const cy = offsetY + Math.floor(i / cols) * (cardH + gap);
+          s.addShape('roundRect', { x: cx, y: cy, w: cardW, h: cardH, fill: { color: hex(c.surface) }, line: { color: hex(c.primary), width: 1, transparency: 70 }, rectRadius: 0.06 });
+          s.addShape('ellipse', { x: cx + 0.16, y: cy + cardH / 2 - 0.17, w: 0.34, h: 0.34, fill: { color: hex(c.primary) } });
+          s.addText(String(i + 1), { x: cx + 0.16, y: cy + cardH / 2 - 0.17, w: 0.34, h: 0.34, align: 'center', valign: 'middle', fontSize: 10, bold: true, color: hex(c.surface) });
+          s.addText(item, { x: cx + 0.6, y: cy + 0.08, w: cardW - 0.75, h: cardH - 0.16, fontFace: theme.fonts.body, fontSize: Math.round(bodyPt * 0.62), color: hex(c.text), valign: 'middle', fit: 'shrink' });
+        });
+      } else if (m.layout === 'numbered') {
+        const rowH = Math.min(1.15, bodyH / Math.max(1, slide.bullets.length));
+        const offsetY = top + (bodyH - rowH * slide.bullets.length) / 2;
+        slide.bullets.forEach((item, i) => {
+          const y = offsetY + i * rowH;
+          s.addText(String(i + 1).padStart(2, '0'), { x: padX, y, w: 0.9, h: rowH, fontFace: theme.fonts.title, fontSize: Math.round(bodyPt * 0.9), bold: true, color: hex(c.primary), valign: 'middle', transparency: 35 });
+          s.addText(item, { x: padX + 1.0, y, w: bodyW - 1.0, h: rowH, fontFace: theme.fonts.body, fontSize: bodyPt, color: hex(c.text), valign: 'middle', fit: 'shrink' });
+        });
       } else {
         const colW = (bodyW - 0.5) / 2;
         s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX, y: top, w: colW, h: bodyH });
