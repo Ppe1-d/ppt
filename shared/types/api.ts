@@ -36,6 +36,8 @@ export interface Slide {
   density: Density;
   /** null means automatic layout selection */
   layout: LayoutId | null;
+  /** 图形 id（见 shared/lib/graphics.ts）；null 或不填表示不画图形 */
+  graphic?: string | null;
   /** true when the user corrected this node manually */
   edited: boolean;
 }

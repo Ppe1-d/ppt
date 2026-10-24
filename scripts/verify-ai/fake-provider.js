@@ -113,6 +113,22 @@ const server = http.createServer((req, res) => {
         contentType: 'T2',
         layout: 'list',
       }));
+    else if (user.includes('GRAPHICPROMPT'))
+      slides = [
+        {
+          title: system.includes('steps-4') && system.includes('kpi-cards') ? '含图形清单' : '缺图形清单',
+          bullets: ['提示词检查'],
+          contentType: 'T2',
+        },
+      ];
+    else if (user.includes('GRAPHIC'))
+      slides = [
+        { title: '三步流程', bullets: ['识别', '整理', '排版'], contentType: 'T4', graphic: 'steps-4' },
+        { title: '两栏比较', bullets: ['旧方案', '新方案'], contentType: 'T3', graphic: 'vs-compare' },
+        { title: '槽位不匹配', bullets: ['a', 'b', 'c', 'd', 'e'], contentType: 'T2', graphic: 'columns-3' },
+        { title: '未实现图形', bullets: ['x', 'y', 'z'], contentType: 'T2', graphic: 'funnel-3' },
+        { title: '未知图形', bullets: ['only'], contentType: 'T2', graphic: 'nope-xyz' },
+      ];
     else if (user.includes('TYPEMISMATCH'))
       slides = [{ title: '数据对比页', bullets: ['增长很快', '市场广阔'], contentType: 'T3' }];
     else if (user.includes('T7LONG'))

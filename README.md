@@ -118,6 +118,27 @@ curl -X POST http://localhost:3000/api/ai/generate \
 
 16 套主题（`shared/lib/themes.ts`），按 business / academic / creative / minimal 四类场景分布。原有 6 套之外，另 10 套的配色从 reveal.js 5.1.0 与 marp-core 的公开主题 CSS 中提取，来源、提取规则与派生色说明见 [docs/style-references.md](docs/style-references.md)。全部 16 套的正文对比度均达到 WCAG AA。
 
+### 图形库
+
+图形由代码绘制，不用第三方素材：预览走 HTML/SVG（`SlideGraphic.tsx`），导出走 pptxgenjs 原生形状（`pptxExport.ts` 的 `drawGraphic`），因此图形跟随主题变色、导出件里仍是矢量可编辑，也没有版权问题。
+
+索引在 `shared/lib/graphics.ts`，共 10 条，其中 8 条已实现渲染：
+
+| id | 图形 | 类别 | 槽位 | 已渲染 |
+| --- | --- | --- | --- | --- |
+| `columns-3` | 三栏并列 | 对比 | 3 | ✅ |
+| `vs-compare` | 左右对比 | 对比 | 2 | ✅ |
+| `steps-4` | 横向步骤 | 流程 | 3-4 | ✅ |
+| `cycle-4` | 循环闭环 | 循环 | 4 | ✅ |
+| `pyramid-3` | 三层金字塔 | 层级 | 3 | ✅ |
+| `matrix-2x2` | 四象限 | 矩阵 | 4 | ✅ |
+| `timeline-h` | 横向时间线 | 时间 | 3-6 | ✅ |
+| `kpi-cards` | 指标卡 | 数据 | 2-4 | ✅ |
+| `funnel-3` | 三层漏斗 | 流程 | 3 | ❌ 待实现 |
+| `bar-simple` | 柱状对比 | 数据 | 3-5 | ❌ 待实现 |
+
+模型输出可带 `graphic` 字段。服务端会校验：图形存在、已实现渲染、且该页要点数落在槽位区间内，三者不满足就丢弃该图形并记录一条 `warnings`；prompt 里只列已渲染的图形及其槽位。
+
 ### 前端
 
 导航栏右上角齿轮打开「AI 生成设置」：选供应商、选内容风格、填模型（留空用默认）、填密钥（可选显示）、决定是否「记住密钥」，「测试连接」会发一句最小请求验证。

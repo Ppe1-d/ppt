@@ -1,7 +1,9 @@
 import { ImageIcon } from 'lucide-react';
 import type { AspectRatio, Slide } from '@shared/types/api';
 import { computeMetrics } from '@shared/lib/slideRules';
+import { findGraphic } from '@shared/lib/graphics';
 import type { Theme } from '@shared/lib/themes';
+import SlideGraphic from '@/components/custom/SlideGraphic';
 
 interface Props {
   slide: Slide;
@@ -82,6 +84,7 @@ export default function SlidePreview({ slide, theme, aspect, index, total, showW
   const isCover = slide.contentType === 'T1';
   const isQuote = slide.contentType === 'T7';
   const half = Math.ceil(slide.bullets.length / 2);
+  const graphic = findGraphic(slide.graphic);
   return (
     <div
       className={`relative w-full overflow-hidden ${className}`}
@@ -107,29 +110,37 @@ export default function SlidePreview({ slide, theme, aspect, index, total, showW
               <h1 style={{ fontSize: '3.4cqw', fontWeight: 700, color: c.secondary, lineHeight: 1.25, letterSpacing: '-0.02em' }}>{slide.title || '未命名'}</h1>
             </div>
             <div className="flex min-h-0 flex-1">
-              {m.layout === 'center' && (
-                <div className="flex w-full items-center justify-center">
-                  <div style={{ maxWidth: '75%' }}>
-                    <Bullets items={slide.bullets} theme={theme} font={m.fontCqw} center />
-                  </div>
-                </div>
-              )}
-              {m.layout === 'list' && (
+              {graphic ? (
                 <div className="w-full">
-                  <Bullets items={slide.bullets} theme={theme} font={m.fontCqw} />
+                  <SlideGraphic slide={slide} theme={theme} def={graphic} />
                 </div>
-              )}
-              {m.layout === 'two-col' && (
-                <div className="grid w-full grid-cols-2" style={{ gap: '4cqw' }}>
-                  <Bullets items={slide.bullets.slice(0, half)} theme={theme} font={m.fontCqw} />
-                  <Bullets items={slide.bullets.slice(half)} theme={theme} font={m.fontCqw} />
-                </div>
-              )}
-              {m.layout === 'visual' && (
-                <div className="grid w-full grid-cols-2" style={{ gap: '4cqw' }}>
-                  <Bullets items={slide.bullets} theme={theme} font={m.fontCqw} />
-                  <Visual slide={slide} theme={theme} />
-                </div>
+              ) : (
+                <>
+                  {m.layout === 'center' && (
+                    <div className="flex w-full items-center justify-center">
+                      <div style={{ maxWidth: '75%' }}>
+                        <Bullets items={slide.bullets} theme={theme} font={m.fontCqw} center />
+                      </div>
+                    </div>
+                  )}
+                  {m.layout === 'list' && (
+                    <div className="w-full">
+                      <Bullets items={slide.bullets} theme={theme} font={m.fontCqw} />
+                    </div>
+                  )}
+                  {m.layout === 'two-col' && (
+                    <div className="grid w-full grid-cols-2" style={{ gap: '4cqw' }}>
+                      <Bullets items={slide.bullets.slice(0, half)} theme={theme} font={m.fontCqw} />
+                      <Bullets items={slide.bullets.slice(half)} theme={theme} font={m.fontCqw} />
+                    </div>
+                  )}
+                  {m.layout === 'visual' && (
+                    <div className="grid w-full grid-cols-2" style={{ gap: '4cqw' }}>
+                      <Bullets items={slide.bullets} theme={theme} font={m.fontCqw} />
+                      <Visual slide={slide} theme={theme} />
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </>

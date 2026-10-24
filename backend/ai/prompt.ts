@@ -1,4 +1,5 @@
 import { TYPE_META } from '../../shared/lib/slideRules';
+import { graphicsForPrompt } from '../../shared/lib/graphics';
 import type { ChatMessage } from './client';
 import type { SlideStyle } from '../../shared/lib/styles';
 
@@ -27,6 +28,9 @@ export function buildSlidePrompt({ outlineText, style, maxSlides, aspect }: Prom
 
 contentType 取值：${typeList}
 layout 取值：center（居中大字）、list（单栏列表）、two-col（双栏）、visual（图文并排）
+graphic 可选，取值与槽位：${graphicsForPrompt()}
+- graphic 只在页面确实适合图解时填写，要点数必须落在该图形后面的槽位区间内，否则不要写这个字段
+- 封面、金句、纯文字结论页不要填 graphic
 
 本次风格：${style.label} —— ${style.description}
 - 语气：${style.tone}

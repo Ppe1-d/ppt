@@ -47,6 +47,8 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"BADJSON 一、市�
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"MONOTYPE 重复版式"}' g_monotype.json
 js '{"provider":"deepseek","apiKey":"test-key"}' m_ok.json
 js '{"provider":"deepseek"}' m_nokey.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"GRAPHIC 图形"}' g_graphic.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"GRAPHICPROMPT 提示词"}' g_gprompt.json
 
 node "$SCRIPT_DIR/fake-provider.js" > fake.log 2>&1 &
 FAKE=$!
@@ -197,6 +199,19 @@ check '记录 durationMs' "$(node -e "const j=require('./r_gen.json');console.lo
 curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_monotype.json > r_mono.json
 check '同类型过半告警' "$(node -e "const j=require('./r_mono.json');console.log(j.data.warnings.some(w=>w.includes('都是 T2')))")" 'true'
 check '同版式告警' "$(node -e "const j=require('./r_mono.json');console.log(j.data.warnings.some(w=>w.includes('版式')))")" 'true'
+
+echo '=== 12. 图形库接线 ==='
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_gprompt.json > r_gprompt.json
+check 'prompt 含图形清单' "$(jget 'data.slides.0.title' < r_gprompt.json)" '含图形清单'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_graphic.json > r_graphic.json
+check '槽位匹配的图形保留' "$(jget 'data.slides.0.graphic' < r_graphic.json)" 'steps-4'
+check '两槽图形保留' "$(jget 'data.slides.1.graphic' < r_graphic.json)" 'vs-compare'
+check '槽位不匹配被丢弃' "$(jget 'data.slides.2.graphic' < r_graphic.json)" 'null'
+check '未实现图形被丢弃' "$(jget 'data.slides.3.graphic' < r_graphic.json)" 'null'
+check '未知图形被丢弃' "$(jget 'data.slides.4.graphic' < r_graphic.json)" 'null'
+check '槽位告警' "$(node -e "const j=require('./r_graphic.json');console.log(j.data.warnings.some(w=>w.includes('需要 3-3 条要点')||w.includes('需要 3 条要点')))")" 'true'
+check '未实现告警' "$(node -e "const j=require('./r_graphic.json');console.log(j.data.warnings.some(w=>w.includes('尚未实现渲染')))")" 'true'
+check '未知图形告警' "$(node -e "const j=require('./r_graphic.json');console.log(j.data.warnings.some(w=>w.includes('未知图形')))")" 'true'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

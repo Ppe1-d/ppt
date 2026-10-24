@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler';
 import { computeDensity, newId, resolveLayout } from '../../shared/lib/slideRules';
+import { findGraphic, fitsGraphicSlots } from '../../shared/lib/graphics';
 import type { ContentTypeCode, Slide } from '../../shared/types/api';
 import { chatCompletion, streamChatCompletion } from './client';
 import { createObjectStreamExtractor } from './jsonStream';
@@ -15,6 +16,7 @@ const aiSlideSchema = z.object({
   bullets: z.array(z.string().min(1).max(300)).min(1).max(8),
   contentType: z.enum(TYPE_CODES).optional(),
   layout: z.enum(['center', 'list', 'two-col', 'visual']).nullish(),
+  graphic: z.string().max(32).nullish(),
 });
 
 const aiPayloadSchema = z.union([
@@ -78,6 +80,7 @@ function toSlide(
   const bullets = raw.bullets.map((bullet) => bullet.trim()).filter(Boolean);
   const declared = raw.contentType ?? 'T2';
   const contentType = coerceType(declared, { title, bullets }, index, warnings);
+  const graphic = resolveGraphic(raw.graphic, bullets.length, index, warnings);
 
   return {
     id: newId(),
@@ -89,8 +92,34 @@ function toSlide(
     evidence: 'AI 生成',
     density: computeDensity(title, bullets),
     layout: raw.layout ?? null,
+    graphic,
     edited: false,
   };
+}
+
+/** 图形必须存在、已实现渲染，且要点数落在槽位区间内，否则丢弃并记一条告警 */
+function resolveGraphic(
+  requested: string | null | undefined,
+  bulletCount: number,
+  index: number,
+  warnings: string[],
+): string | null {
+  if (!requested) return null;
+  const def = findGraphic(requested);
+  if (!def) {
+    warnings.push(`第 ${index + 1} 页请求了未知图形 ${requested}，已忽略`);
+    return null;
+  }
+  if (!def.rendered) {
+    warnings.push(`第 ${index + 1} 页图形 ${def.label} 尚未实现渲染，已忽略`);
+    return null;
+  }
+  if (!fitsGraphicSlots(def, bulletCount)) {
+    const [min, max] = def.slots;
+    warnings.push(`第 ${index + 1} 页图形 ${def.label} 需要 ${min}-${max} 条要点，实际 ${bulletCount} 条，已忽略`);
+    return null;
+  }
+  return def.id;
 }
 
 /** 模型常在 JSON 外套一层 ```json 围栏或说明文字，这里取最外层数组/对象 */
