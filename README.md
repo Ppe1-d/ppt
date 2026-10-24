@@ -16,7 +16,8 @@ AI 演示文稿（PPT）生成应用，全栈 TypeScript。当前版本 **1.2.0*
 
 见 `.env.example`。后端从环境变量读取：
 
-- `DATABASE_URL` — Postgres 连接串，Drizzle 使用
+- `DATABASE_URL` — **可选**。不设时项目保存到本地 `backend/data/projects.json`；设置后走 Postgres
+- `DATA_DIR` — 可选，本地文件存储目录，默认 `backend/data`
 - `PORT` — 服务端监听端口（`backend/config/constants.ts`）
 - `NODE_ENV`
 - `AI_DEFAULT_PROVIDER` — 省略 `provider` 时使用的供应商 id
@@ -252,7 +253,13 @@ npm run dev        # vite
 
 其他脚本（根目录）：`npm run build`、`npm run typecheck`、`npm run lint`、`npm run db:push`（drizzle-kit push）。
 
-数据库迁移位于 `backend/db/migrations/`。
+### 数据存储
+
+默认**不需要数据库**：项目写到 `backend/data/projects.json`（已加入 `.gitignore`），写入用「临时文件 + rename」保证原子性，并用串行队列避免并发覆盖。
+
+设置 `DATABASE_URL` 后才切换到 Postgres，此时需要 `npm run db:push` 建表，迁移在 `backend/db/migrations/`。两种实现共用 `backend/repositories/types.ts` 的接口，路由不感知差异。
+
+项目里的 `sources`（联网检索来源）随项目一起保存。
 
 ## 部署
 

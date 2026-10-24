@@ -1,6 +1,7 @@
 import { desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { projects, ProjectRow } from '../db/schema';
+import type { ProjectRepository } from './types';
 import type { AspectRatio, Project, ProjectInput, ProjectStatus, ProjectSummary } from '../../shared/types/api';
 
 function toProject(row: ProjectRow): Project {
@@ -13,6 +14,7 @@ function toProject(row: ProjectRow): Project {
     aspect: row.aspect as AspectRatio,
     status: row.status as ProjectStatus,
     exportCount: row.exportCount,
+    sources: row.sources ?? [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -32,7 +34,7 @@ function toSummary(row: ProjectRow): ProjectSummary {
   };
 }
 
-export const projectRepository = {
+export const postgresProjectRepository: ProjectRepository = {
   async list(): Promise<ProjectSummary[]> {
     const rows = await db.select().from(projects).orderBy(desc(projects.updatedAt));
     return rows.map(toSummary);

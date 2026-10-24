@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { projectRepository } from '../repositories/projectRepository';
+import { getProjectRepository } from '../repositories';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
@@ -27,11 +27,15 @@ const inputSchema = z.object({
   themeId: z.string().min(1).max(64),
   aspect: z.enum(['16:9', '4:3']),
   status: z.enum(['draft', 'generated', 'exported']),
+  sources: z
+    .array(z.object({ title: z.string().max(300), url: z.string().max(2000) }))
+    .max(40)
+    .optional(),
 });
 
 router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await projectRepository.list();
+    const data = await (await getProjectRepository()).list();
     res.json({ success: true, data });
   } catch (err) {
     next(err);
@@ -41,7 +45,7 @@ router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
 router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = inputSchema.parse(req.body);
-    const data = await projectRepository.create(input);
+    const data = await (await getProjectRepository()).create(input);
     res.status(201).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -50,7 +54,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await projectRepository.get(String(req.params.id));
+    const data = await (await getProjectRepository()).get(String(req.params.id));
     if (!data) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data });
   } catch (err) {
@@ -61,7 +65,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = inputSchema.parse(req.body);
-    const data = await projectRepository.update(String(req.params.id), input);
+    const data = await (await getProjectRepository()).update(String(req.params.id), input);
     if (!data) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data });
   } catch (err) {
@@ -71,7 +75,7 @@ router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
 
 router.post('/:id/exported', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await projectRepository.markExported(String(req.params.id));
+    const data = await (await getProjectRepository()).markExported(String(req.params.id));
     if (!data) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data });
   } catch (err) {
@@ -81,7 +85,7 @@ router.post('/:id/exported', async (req: Request, res: Response, next: NextFunct
 
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const removed = await projectRepository.remove(String(req.params.id));
+    const removed = await (await getProjectRepository()).remove(String(req.params.id));
     if (!removed) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data: { id: String(req.params.id) } });
   } catch (err) {

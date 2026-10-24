@@ -10,6 +10,7 @@ export const projects = pgTable('projects', {
   aspect: text('aspect').notNull().default('16:9'),
   status: text('status').notNull().default('draft'),
   exportCount: integer('export_count').notNull().default(0),
+  sources: jsonb('sources').$type<Array<{ title: string; url: string }>>().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

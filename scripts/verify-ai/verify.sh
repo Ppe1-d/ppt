@@ -14,7 +14,10 @@ export DEEPSEEK_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export OLLAMA_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export ZHIPU_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export TAVILY_BASE_URL=http://127.0.0.1:$FAKE_PORT/search
-export DATABASE_URL=postgres://user:pass@127.0.0.1:5432/nodb
+# 不设 DATABASE_URL：走本地文件存储，验证无数据库也能跑
+unset DATABASE_URL
+export DATA_DIR="$TMP/data"
+
 export PORT=$PORT
 
 cd "$TMP" || exit 1
@@ -60,6 +63,7 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"EMPHASIS 层级"}'
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","references":"2025 年营收 12.4 亿元"}' g_ref.json
 js '{"provider":"tavily","apiKey":"test-key","query":"市场规模","count":2}' s_ok.json
 js '{"provider":"tavily","query":"市场规模"}' s_nokey.json
+js '{"name":"测试项目","outlineText":"一、背景 1. 一条要点","slides":[],"themeId":"business-flow","aspect":"16:9","status":"draft"}' p_project.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","search":{"provider":"tavily","apiKey":"test-key"}}' g_search.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"一、背景","search":{"provider":"tavily"}}' g_search_nokey.json
 
@@ -267,6 +271,16 @@ check '检索结果进入参考资料' "$(jget 'data.slides.0.title' < r_gsearch
 check '返回来源列表' "$(node -e "const j=require('./r_gsearch.json');console.log(Array.isArray(j.data.sources)&&j.data.sources.length>0)")" 'true'
 curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_search_nokey.json > r_gsnk.json
 check '检索失败不阻断生成' "$(node -e "const j=require('./r_gsnk.json');console.log(j.success===true&&j.data.slides.length>0)")" 'true'
+
+echo '=== 16. 本地文件存储（无数据库）==='
+created=$(curl -s -X POST "$B/api/projects" -H 'Content-Type: application/json' --data-binary @p_project.json)
+pid=$(echo "$created" | jget 'data.id')
+check '创建项目返回 id' "$(echo "$created" | jget 'data.name')" '测试项目'
+check '项目列表非空' "$(curl -s "$B/api/projects" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(Array.isArray(j.data)&&j.data.length>=1)})")" 'true'
+check '按 id 读取' "$(curl -s "$B/api/projects/$pid" | jget 'data.id')" "$pid"
+check '标记导出累加' "$(curl -s -X POST "$B/api/projects/$pid/exported" | jget 'data.exportCount')" '1'
+check '删除项目' "$(curl -s -X DELETE "$B/api/projects/$pid" | jget 'data.id')" "$pid"
+check '数据文件已写入' "$(node -e "console.log(require('fs').existsSync(process.env.DATA_DIR + '/projects.json'))")" 'true'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

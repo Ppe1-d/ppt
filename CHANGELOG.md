@@ -2,6 +2,15 @@
 
 版本号规则：主版本.次版本.修订号。前端设置弹窗里会显示当前版本。
 
+## 1.3.0
+
+去掉「必须有数据库」的启动阻塞。
+
+- 项目持久化默认改为本地文件：`backend/data/projects.json`，原子写 + 串行队列；`DATABASE_URL` 变为可选，设置后才走 Postgres。
+- 仓储抽象：`backend/repositories/types.ts` 定义接口，文件与 Postgres 两种实现并存，路由不感知。
+- 项目的 `sources`（检索来源）随项目保存与读取。
+- 二轮视觉复核页数上限仍待补（当前按截图数量全量送审）。
+
 ## 1.2.0
 
 产品名统一为「智能PPT设计助手」，定位从「本地规则排版」升级为「多模型内容生成 + 本地确定性渲染」。
@@ -43,7 +52,6 @@
 
 ### 已知限制
 
-- 启动必须有 `DATABASE_URL`，否则 import 期直接抛错。
 - 真实平台端点与模型输出未逐一核对；浏览器交互与 PowerPoint 播放未实测。
 - `npm run typecheck` 在 `backend/routes/projects.ts` 仍有 2 个既有的 zod 类型推断错误。
 

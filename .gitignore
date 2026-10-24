@@ -33,5 +33,8 @@ Thumbs.db
 # 部署
 .vercel
 
+# 本地项目数据（文件存储后端写入）
+backend/data/
+
 # 本机 SSH 已知主机（推送时生成，不进仓库）
 .ssh_known_hosts

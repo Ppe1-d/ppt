@@ -68,6 +68,7 @@ export function useWorkbench(paramId: string | null) {
   const [name, setName] = useState(DEFAULT_NAME);
   const [outlineText, setOutlineText] = useState('');
   const [references, setReferences] = useState('');
+  const [sources, setSources] = useState<Array<{ title: string; url: string }>>([]);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
   const [aspect, setAspect] = useState<AspectRatio>('16:9');
   const [status, setStatus] = useState<ProjectStatus>('draft');
@@ -119,6 +120,7 @@ export function useWorkbench(paramId: string | null) {
       themeId: s.themeId,
       aspect: s.aspect,
       status: s.status,
+      sources,
     };
     try {
       if (projectIdRef.current) {
@@ -164,6 +166,7 @@ export function useWorkbench(paramId: string | null) {
         setThemeId(p.themeId);
         setAspect(p.aspect);
         setStatus(p.status);
+        setSources(p.sources ?? []);
         setCurrent(0);
         dispatch({ type: 'replace', slides: p.slides });
         setSaveState('saved');
@@ -384,7 +387,10 @@ export function useWorkbench(paramId: string | null) {
             setProgress(collected.length);
           },
           onWarning: (message) => warnings.push(message),
-          onSources: (sources) => toast.info(`联网检索到 ${sources.length} 条资料`),
+          onSources: (hits) => {
+            setSources(hits);
+            toast.info(`联网检索到 ${hits.length} 条资料`);
+          },
           onDone: (info) => {
             model = info.model;
             durationMs = info.durationMs;
@@ -504,6 +510,7 @@ export function useWorkbench(paramId: string | null) {
     name,
     outlineText,
     references,
+    sources,
     themeId,
     aspect,
     status,

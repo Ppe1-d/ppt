@@ -74,6 +74,8 @@ export interface ParseRequest {
 
 export interface ProjectInput {
   name: string;
+  /** 联网检索用到的来源，随项目保存 */
+  sources?: Array<{ title: string; url: string }>;
   outlineText: string;
   slides: Slide[];
   themeId: string;
