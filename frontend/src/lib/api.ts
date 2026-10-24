@@ -70,6 +70,7 @@ export interface AiRefineResult {
   model?: string;
   durationMs?: number;
   reviewed?: number;
+  skippedPages?: number;
 }
 
 export interface AiStreamHandlers {
@@ -243,7 +244,7 @@ export const api = {
       }),
 
     /** 第二轮视觉复核：把每页截图发给视觉模型，拿回修好的补丁 */
-    refine: (input: AiCredential & { slides: Slide[]; images: Array<{ index: number; dataUrl: string }> }) =>
+    refine: (input: AiCredential & { slides: Slide[]; images: Array<{ index: number; dataUrl: string }>; maxPages?: number }) =>
       request<AiRefineResult>('/api/ai/refine', {
         method: 'POST',
         body: JSON.stringify(input),

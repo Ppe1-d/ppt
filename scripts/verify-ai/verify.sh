@@ -64,6 +64,7 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","r
 js '{"provider":"tavily","apiKey":"test-key","query":"市场规模","count":2}' s_ok.json
 js '{"provider":"tavily","query":"市场规模"}' s_nokey.json
 js '{"name":"测试项目","outlineText":"一、背景 1. 一条要点","slides":[],"themeId":"business-flow","aspect":"16:9","status":"draft"}' p_project.json
+js '{"provider":"zhipu","apiKey":"test-key","maxPages":2,"slides":[{"id":"s1","title":"市场背景","bullets":["a","b"],"contentType":"T2","layout":null,"graphic":null},{"id":"s2","title":"痛点","bullets":["c","d","e"],"contentType":"T2","layout":null,"graphic":null},{"id":"s3","title":"下一步","bullets":["f","g"],"contentType":"T8","layout":null,"graphic":null}],"images":[{"index":0,"dataUrl":"data:image/jpeg;base64,AAAA"},{"index":1,"dataUrl":"data:image/jpeg;base64,BBBB"},{"index":2,"dataUrl":"data:image/jpeg;base64,CCCC"}]}' r_vision_limit.json
 js '{"email":"teacher@example.com","password":"passw0rd123"}' p_reg1.json
 js '{"email":"student@example.com","password":"passw0rd456"}' p_reg2.json
 js '{"email":"teacher@example.com","password":"wrongpass123"}' p_badlogin.json
@@ -247,6 +248,9 @@ check '补丁指向第 0 页' "$(jget 'data.patches.0.index' < r_refine.json)" '
 check '补丁内容生效' "$(jget 'data.patches.0.bullets' < r_refine.json)" '["改后要点一","改后要点二"]'
 check '非法类型补丁被丢' "$(node -e "const j=require('./r_refine.json');console.log(!j.data.patches.some(p=>p.index===1))")" 'true'
 check '槽位不符图形被丢' "$(node -e "const j=require('./r_refine.json');console.log(!j.data.patches.some(p=>p.index===2))")" 'true'
+curl -s -X POST "$B/api/ai/refine" -H 'Content-Type: application/json' --data-binary @r_vision_limit.json > r_reflimit.json
+check 'maxPages 限制送审页数' "$(jget 'data.reviewed' < r_reflimit.json)" '2'
+check '统计未送审页数' "$(jget 'data.skippedPages' < r_reflimit.json)" '1'
 check '记录被丢弃原因' "$(node -e "const j=require('./r_refine.json');console.log(j.data.warnings.length>=2)")" 'true'
 
 echo '=== 14. 版式与字号层级 ==='

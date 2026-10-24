@@ -37,6 +37,8 @@ export interface RefineInput {
   slides: Slide[];
   images: Array<{ index: number; dataUrl: string }>;
   concurrency?: number;
+  /** 最多送审多少页，默认 12，避免几十页时把额度打光 */
+  maxPages?: number;
 }
 
 export interface RefineResult {
@@ -45,6 +47,8 @@ export interface RefineResult {
   model: string;
   durationMs: number;
   reviewed: number;
+  /** 因超出页数上限而未送审的页数 */
+  skippedPages: number;
 }
 
 function extractJson(text: string): unknown {
@@ -186,6 +190,10 @@ export async function refineSlides(input: RefineInput): Promise<RefineResult> {
     throw new AppError('没有可复核的页面截图', 400, 'NO_IMAGES');
   }
 
+  const maxPages = Math.max(1, Math.min(input.maxPages ?? 12, 60));
+  const images = input.images.slice(0, maxPages);
+  const skippedPages = input.images.length - images.length;
+
   const startedAt = Date.now();
   const warnings: string[] = [];
   const modelName = { value: input.provider.model };
@@ -196,8 +204,8 @@ export async function refineSlides(input: RefineInput): Promise<RefineResult> {
   const worker = async () => {
     for (;;) {
       const current = cursor++;
-      if (current >= input.images.length) return;
-      const result = await reviewOne(input, input.images[current], warnings, modelName);
+      if (current >= images.length) return;
+      const result = await reviewOne(input, images[current], warnings, modelName);
       patches.push(...result);
     }
   };
@@ -209,6 +217,7 @@ export async function refineSlides(input: RefineInput): Promise<RefineResult> {
     warnings,
     model: modelName.value,
     durationMs: Date.now() - startedAt,
-    reviewed: input.images.length,
+    reviewed: images.length,
+    skippedPages,
   };
 }

@@ -2,7 +2,6 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Settings } from 'lucide-react';
-import { Toaster } from '@/components/ui/sonner';
 import AiSettingsDialog from '@/components/custom/AiSettingsDialog';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -91,7 +90,6 @@ export default function AppShell({ actions, footer, children }: Props) {
       <main className="flex min-h-0 flex-1 overflow-hidden">{children}</main>
       {footer}
       <AiSettingsDialog open={aiOpen} onOpenChange={setAiOpen} />
-      <Toaster />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # 智能PPT设计助手
 
-AI 演示文稿（PPT）生成应用，全栈 TypeScript。当前版本 **1.4.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+AI 演示文稿（PPT）生成应用，全栈 TypeScript。当前版本 **1.4.1**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 目录结构
 
@@ -248,7 +248,7 @@ npm run dev        # tsx watch backend/server.ts
 ```bash
 cd frontend
 npm install
-npm run dev        # vite
+npm run dev        # vite，/api 已代理到 3000，无需 VITE_API_URL
 ```
 
 其他脚本（根目录）：`npm run build`、`npm run typecheck`、`npm run lint`、`npm run db:push`（drizzle-kit push）。

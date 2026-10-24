@@ -13,6 +13,12 @@ export default defineConfig({
     // 界面里显示版本号，跟 package.json 单一来源
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  server: {
+    // dev 模式下把 /api 转发到后端，5173 无需配 VITE_API_URL
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

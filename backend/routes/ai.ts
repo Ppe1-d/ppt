@@ -263,6 +263,8 @@ const refineSchema = z.object({
   slides: z.array(z.record(z.any())).min(1).max(60),
   /** 用户手动声明当前模型支持看图，覆盖注册表里的能力标记 */
   forceVision: z.boolean().optional(),
+  /** 最多送审页数，默认 12 */
+  maxPages: z.number().int().min(1).max(60).optional(),
   images: z
     .array(
       z.object({
@@ -299,6 +301,7 @@ router.post('/refine', async (req: Request, res: Response, next: NextFunction) =
       slides: input.slides as unknown as Slide[],
       // z.infer 在当前 zod 版本下把字段推成可选，运行时值已由 schema 保证
       images: input.images as Array<{ index: number; dataUrl: string }>,
+      maxPages: input.maxPages,
     });
 
     console.log(

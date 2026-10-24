@@ -11,10 +11,12 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
+    setError('');
     try {
       const result =
         mode === 'login'
@@ -24,7 +26,10 @@ export default function LoginPage() {
       toast.success(mode === 'login' ? '已登录' : `注册成功，当前角色：${result.user.role}`);
       navigate('/', { replace: true });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败');
+      const base = err instanceof Error ? err.message : '操作失败';
+      const message = /不正确|INVALID|401/.test(base) ? `${base}；如果还没有账号，请先切换到「注册」` : base;
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -63,6 +68,10 @@ export default function LoginPage() {
           />
         </label>
 
+        {error && (
+          <p className="rounded-md bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">{error}</p>
+        )}
+
         <button
           type="submit"
           disabled={busy}
@@ -76,7 +85,7 @@ export default function LoginPage() {
           onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
           className="w-full cursor-pointer text-xs text-[#0A5CFF] hover:underline"
         >
-          {mode === 'login' ? '没有账号？注册' : '已有账号？登录'}
+          {mode === 'login' ? '没有账号？点这里注册（首个账号自动成为管理员）' : '已有账号？登录'}
         </button>
       </form>
     </div>

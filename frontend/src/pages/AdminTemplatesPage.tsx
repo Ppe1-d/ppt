@@ -30,6 +30,7 @@ export default function AdminTemplatesPage() {
   const { user, logout } = useAuth();
   const [templates, setTemplates] = useState<ServerThemeTemplate[]>([]);
   const [draft, setDraft] = useState<Theme>(() => ({ ...EMPTY, colors: { ...EMPTY.colors } }));
+  const [batch, setBatch] = useState('');
   const [busy, setBusy] = useState(false);
 
   const refresh = async () => {
@@ -62,6 +63,37 @@ export default function AdminTemplatesPage() {
     }
   };
 
+  const importBatch = async () => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(batch);
+    } catch {
+      toast.error('JSON 解析失败，请检查格式');
+      return;
+    }
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    setBusy(true);
+    let ok = 0;
+    const failures: string[] = [];
+    for (const item of list) {
+      try {
+        const theme = item as Theme;
+        await api.templates.createTheme({
+          ...theme,
+          keywords: Array.isArray(theme.keywords) && theme.keywords.length > 0 ? theme.keywords : [theme.name],
+        });
+        ok += 1;
+      } catch (err) {
+        failures.push(`${(item as Theme)?.id ?? '?'}: ${err instanceof Error ? err.message : '失败'}`);
+      }
+    }
+    setBusy(false);
+    await refresh();
+    if (ok > 0) toast.success(`导入成功 ${ok} 个`);
+    if (failures.length > 0) toast.error(`${failures.length} 个失败：${failures.slice(0, 2).join('；')}`);
+    if (failures.length === 0) setBatch('');
+  };
+
   const colorField = (key: keyof Theme['colors'], label: string) => (
     <label key={key} className="flex items-center gap-2 text-xs text-[#475569]">
       <input
@@ -87,6 +119,22 @@ export default function AdminTemplatesPage() {
             <Link to="/" className="text-[#0A5CFF] hover:underline">返回工作台</Link>
             <button type="button" onClick={logout} className="cursor-pointer text-[#EF4444] hover:underline">退出</button>
           </div>
+        </div>
+
+        <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-5">
+          <p className="text-xs font-medium text-[#475569]">批量导入 JSON（单个对象或数组，字段同主题结构）</p>
+          <textarea
+            value={batch}
+            onChange={(e) => setBatch(e.target.value)}
+            rows={5}
+            spellCheck={false}
+            placeholder={`[{"id":"campus-green","name":"校园绿","scene":"academic","colors":{...},"fonts":{...}}]`}
+            className="w-full resize-y rounded-md border border-[#E2E8F0] p-3 font-mono text-xs outline-none focus:border-[#0A5CFF]"
+          />
+          <button type="button" onClick={importBatch} disabled={busy || !batch.trim()}
+            className="cursor-pointer rounded-md border border-[#0A5CFF] px-4 py-2 text-sm font-bold text-[#0A5CFF] disabled:opacity-50">
+            {busy ? '导入中…' : '批量导入'}
+          </button>
         </div>
 
         <form onSubmit={submit} className="grid gap-4 rounded-xl border border-[#E2E8F0] bg-white p-5 md:grid-cols-2">
