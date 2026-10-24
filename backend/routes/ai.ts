@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { listProviders, resolveProvider } from '../ai/providers';
 import { chatCompletion, streamChatCompletion, type ChatMessage } from '../ai/client';
+import { generateSlides } from '../ai/generate';
 
 const router = Router();
 
@@ -23,6 +24,34 @@ const chatSchema = z.object({
 
 router.get('/providers', (_req: Request, res: Response) => {
   res.json({ success: true, data: listProviders() });
+});
+
+const generateSchema = z.object({
+  outlineText: z.string().min(1).max(100000),
+  provider: z.string().max(64).optional(),
+  model: z.string().max(128).optional(),
+  apiKey: z.string().max(512).optional(),
+  maxSlides: z.number().int().min(1).max(60).optional(),
+});
+
+/**
+ * POST /api/ai/generate
+ * 大纲 -> 页面内容。模型输出不合规或调用失败时返回 5xx，由前端回退本地规则。
+ */
+router.post('/generate', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const input = generateSchema.parse(req.body);
+    const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    const provider = resolveProvider(input.provider, input.model, input.apiKey || headerKey);
+    const result = await generateSlides({
+      provider,
+      outlineText: input.outlineText,
+      maxSlides: input.maxSlides,
+    });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
 });
 
 /**

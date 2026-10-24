@@ -22,7 +22,6 @@ AI 演示文稿（PPT）生成应用，全栈 TypeScript。
 - `AI_DEFAULT_PROVIDER` — 省略 `provider` 时使用的供应商 id
 - 各平台密钥：`OPENAI_API_KEY`、`DEEPSEEK_API_KEY`、`MOONSHOT_API_KEY`、`ZHIPU_API_KEY`、`DASHSCOPE_API_KEY`；Ollama 本地不需要
 - 端点与模型覆盖（可选）：`<PREFIX>_BASE_URL`、`<PREFIX>_MODEL`，`<PREFIX>` 为密钥变量去掉 `_API_KEY`，如 `DEEPSEEK_BASE_URL`
-- `OMNIFLOW_API_BASE_URL`、`OMNIFLOW_API_KEY`、`LLM_MODEL_NAME`、`KNOWLEDGE_BASE_CONFIG` — 旧上游网关配置，`backend/services/aiService.ts` 使用，该文件当前无任何调用方
 
 前端（构建时注入）：
 
@@ -71,6 +70,28 @@ curl -X POST http://localhost:3000/api/ai/chat \
 `GET /api/ai/providers` 返回的 `configured` 只表示**服务端**是否配了密钥；为 `false` 时用户带自己的 key 依然可以调用。
 
 带 `"stream": true` 时返回 SSE，每行 `data: {"delta":"..."}`，结束时 `data: [DONE]`，出错时 `data: {"error":"..."}`。
+
+### `POST /api/ai/generate`
+
+大纲转页面内容。prompt、输出 JSON 校验、字段补全都在服务端（`backend/ai/generate.ts`、`backend/ai/prompt.ts`）。
+
+```bash
+curl -X POST http://localhost:3000/api/ai/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"provider":"deepseek","apiKey":"sk-xxx","outlineText":"一、市场背景\n1. 行业增长"}'
+```
+
+请求体：`outlineText`（必填）、`provider`、`model`、`apiKey`、`maxSlides`（默认 40，上限 60）。密钥传法同上。
+
+返回 `{ success, data: { slides, model, provider } }`，`slides` 是完整的 `Slide[]`：模型只需给出 `title` / `bullets` / `contentType` / `layout`，`id`、`density`、`confidence`、`evidence`、`alternatives`、`edited` 由服务端补全（`density` 用 `shared/lib/slideRules.ts` 的 `computeDensity` 计算）。
+
+失败时返回 5xx 且 `error.code` 为 `AI_OUTPUT_INVALID`（模型输出不合规）或 `AI_UPSTREAM_ERROR`（上游调用失败）。前端收到后自动回退本地规则并在提示里说明原因。
+
+### 前端
+
+导航栏右上角齿轮打开「AI 生成设置」：选供应商、填模型（留空用默认）、填密钥（可选显示）、决定是否「记住密钥」，「测试连接」会发一句最小请求验证。
+
+密钥按供应商分开存放，勾选「记住密钥」才写入 `localStorage`（`ppt.ai.settings`），否则只在 `sessionStorage`，关闭标签页即失效。页面「生成完整设计稿」按钮现在会调用 `/api/ai/generate`；失败时回退本地规则，不影响已有页面。
 
 ## 启动
 

@@ -183,14 +183,9 @@ export default function ThemePanel({ wb }: { wb: Workbench }) {
       </div>
       <div className="bg-[var(--sp-bg)] p-4">
         {wb.generating ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-[var(--sp-muted)]">
-              <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />逐页生成中 {wb.progress} / {wb.slides.length}</span>
-              <button type="button" onClick={wb.cancelGenerate} className="cursor-pointer font-medium text-[var(--sp-error)] hover:underline">中断</button>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--sp-border)]">
-              <div className="h-full bg-[var(--sp-primary)] transition-all" style={{ width: `${(wb.progress / Math.max(1, wb.slides.length)) * 100}%` }} />
-            </div>
+          <div className="flex items-center justify-between text-xs text-[var(--sp-muted)]">
+            <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />AI 正在生成设计稿…</span>
+            <button type="button" onClick={wb.cancelGenerate} className="cursor-pointer font-medium text-[var(--sp-error)] hover:underline">中断</button>
           </div>
         ) : (
           <button

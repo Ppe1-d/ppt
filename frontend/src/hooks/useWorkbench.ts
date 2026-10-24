@@ -6,6 +6,7 @@ import { parseOutline } from '@shared/lib/outlineParser';
 import { computeDensity, computeMetrics, newId } from '@shared/lib/slideRules';
 import { DEFAULT_THEME_ID, contrastRatio, getTheme } from '@shared/lib/themes';
 import { api } from '@/lib/api';
+import { aiCredentials } from '@/lib/aiSettings';
 
 interface HistState {
   slides: Slide[];
@@ -76,6 +77,7 @@ export function useWorkbench(paramId: string | null) {
   const savingRef = useRef(false);
   const pendingRef = useRef(false);
   const cancelRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
   const latest = useRef({ name, outlineText, slides: hist.slides, themeId, aspect, status });
 
   useEffect(() => {
@@ -333,6 +335,7 @@ export function useWorkbench(paramId: string | null) {
 
   const cancelGenerate = useCallback(() => {
     cancelRef.current = true;
+    abortRef.current?.abort();
   }, []);
 
   const generate = useCallback(async () => {
@@ -341,22 +344,38 @@ export function useWorkbench(paramId: string | null) {
       return;
     }
     cancelRef.current = false;
+    abortRef.current = new AbortController();
     setGenerating(true);
     setProgress(0);
-    const total = hist.slides.length;
-    for (let i = 0; i < total; i++) {
-      if (cancelRef.current) break;
-      await new Promise((r) => setTimeout(r, 45));
-      setProgress(i + 1);
+
+    let slides: Slide[] | null = null;
+    let failure = '';
+    try {
+      const aiResult = await api.ai.generateSlides(
+        { ...aiCredentials(), outlineText: latest.current.outlineText },
+        abortRef.current.signal,
+      );
+      slides = aiResult.slides;
+      toast.success(`AI 生成 ${slides.length} 页（${aiResult.model}）`);
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err);
     }
+
     if (cancelRef.current) {
       setGenerating(false);
       toast.info('已中断生成，现有页面已保留');
       return;
     }
+
+    if (!slides) {
+      slides = hist.slides;
+      toast.warning(`AI 生成失败，已回退本地规则：${failure}。可在右上角齿轮里检查密钥与模型`);
+    }
+
+    setProgress(slides.length);
     let splitCount = 0;
     const result: Slide[] = [];
-    for (const s of hist.slides) {
+    for (const s of slides) {
       if (s.bullets.length >= 2 && computeMetrics(s, aspect).overflow) {
         const half = Math.ceil(s.bullets.length / 2);
         const a = { ...s, bullets: s.bullets.slice(0, half) };
@@ -369,7 +388,7 @@ export function useWorkbench(paramId: string | null) {
         result.push(s);
       }
     }
-    if (splitCount > 0) edit(() => result);
+    edit(() => result);
     const metrics = result.map((s) => computeMetrics(s, aspect));
     const theme = getTheme(themeId);
     const contrast = Math.round(contrastRatio(theme.colors.text, theme.colors.background) * 10) / 10;
@@ -385,7 +404,6 @@ export function useWorkbench(paramId: string | null) {
     setStatus('generated');
     markDirty();
     setGenerating(false);
-    toast.success('设计稿生成完成');
   }, [hist.slides, aspect, themeId, edit, markDirty]);
 
   const setExported = useCallback(async () => {
