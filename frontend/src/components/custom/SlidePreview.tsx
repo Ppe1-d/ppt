@@ -137,7 +137,7 @@ export default function SlidePreview({ slide, theme, aspect, index, total, showW
         <div className="mt-auto flex items-center justify-between" style={{ borderTop: `0.12cqw solid ${c.textMuted}44`, paddingTop: '1.2cqw', fontSize: '1.1cqw', color: c.textMuted }}>
           <div className="flex items-center" style={{ gap: '0.8cqw' }}>
             <div style={{ width: '1.4cqw', height: '1.4cqw', background: c.primary, borderRadius: '0.3cqw' }} />
-            <span>SmartPPT AI 智能生成</span>
+            <span>智能PPT设计助手</span>
           </div>
           <span>
             {index + 1} / {total}

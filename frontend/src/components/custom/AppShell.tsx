@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
-import OmniflowBadge from '@/components/custom/OmniflowBadge';
 import { Toaster } from '@/components/ui/sonner';
 
 const VARS = {
@@ -49,7 +48,7 @@ export default function AppShell({ actions, footer, children }: Props) {
           <Link to="/" className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sp-primary)] font-bold text-white">P</div>
             <span className="hidden text-xl font-bold tracking-tight text-[var(--sp-secondary)] sm:inline">
-              SmartPPT <span className="text-[var(--sp-primary)]">AI</span>
+              智能PPT设计助手
             </span>
           </Link>
           <div className="flex items-center gap-3 sm:gap-6">
@@ -68,7 +67,6 @@ export default function AppShell({ actions, footer, children }: Props) {
       </nav>
       <main className="flex min-h-0 flex-1 overflow-hidden">{children}</main>
       {footer}
-      <OmniflowBadge />
       <Toaster />
     </div>
   );

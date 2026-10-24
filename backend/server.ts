@@ -15,7 +15,7 @@ import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 
-// Omniflow embedded preview API compatibility
+// 内嵌预览 API 兼容层
 // Generated previews run in an isolated iframe origin. APIs use bearer tokens,
 // so cross-origin cookies and credentials are intentionally not enabled.
 app.use((req, res, next) => {

@@ -63,7 +63,7 @@ export async function exportPptx(name: string, slides: Slide[], theme: Theme, as
       }
     }
     s.addShape('line', { x: padX, y: H - 0.65, w: bodyW, h: 0, line: { color: hex(c.textMuted), width: 0.5 } });
-    s.addText('SmartPPT AI 智能生成', { x: padX, y: H - 0.6, w: 4, h: 0.4, fontFace: theme.fonts.body, fontSize: 11, color: hex(c.textMuted) });
+    s.addText('智能PPT设计助手', { x: padX, y: H - 0.6, w: 4, h: 0.4, fontFace: theme.fonts.body, fontSize: 11, color: hex(c.textMuted) });
     s.addText(`${idx + 1} / ${slides.length}`, { x: W - padX - 2, y: H - 0.6, w: 2, h: 0.4, align: 'right', fontFace: theme.fonts.body, fontSize: 11, color: hex(c.textMuted) });
   });
 

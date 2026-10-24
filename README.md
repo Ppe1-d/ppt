@@ -1,4 +1,4 @@
-# Omniflow
+# 智能PPT设计助手
 
 AI 演示文稿（PPT）生成应用，全栈 TypeScript。
 
@@ -21,14 +21,13 @@ AI 演示文稿（PPT）生成应用，全栈 TypeScript。
 - `DATABASE_URL` — Postgres 连接串，Drizzle 使用
 - `PORT` — 服务端监听端口（`backend/config/constants.ts`）
 - `NODE_ENV`
-- `OMNIFLOW_API_BASE_URL`、`OMNIFLOW_API_KEY` — 模型调用配置
+- `OMNIFLOW_API_BASE_URL`、`OMNIFLOW_API_KEY` — 上游模型服务端点与密钥（`backend/services/aiService.ts`），键名属上游接口，未随产品更名
 - `LLM_MODEL_NAME`
 - `KNOWLEDGE_BASE_CONFIG`
 
 前端（构建时注入）：
 
 - `VITE_API_URL` — 后端地址
-- `VITE_SUBSCRIPTION_TIER`
 
 ## 启动
 
