@@ -1,6 +1,7 @@
 import type { AspectRatio, Slide } from '@shared/types/api';
 import { computeMetrics } from '@shared/lib/slideRules';
-import { findGraphic, fitsGraphicSlots } from '@shared/lib/graphics';
+import { findGraphic, fitsGraphicSlots, type GraphicDef } from '@shared/lib/graphics';
+import { bandBox, gridRects, pyramidRects, rowRects } from '@shared/lib/graphicGeometry';
 import type { Theme } from '@shared/lib/themes';
 
 const hex = (c: string) => c.replace('#', '').toUpperCase();
@@ -16,10 +17,13 @@ interface Box {
  * 图形导出：用 pptxgenjs 原生形状绘制，保证导出件里的图形仍是矢量、可编辑。
  * 与预览组件 SlideGraphic.tsx 的 8 种图形一一对应。
  */
-function drawGraphic(s: any, graphicId: string, items: string[], theme: Theme, box: Box): void {
+function drawGraphic(s: any, def: GraphicDef, items: string[], theme: Theme, rawBox: Box): void {
   const c = theme.colors;
   const cardLine = { color: hex(c.primary), width: 1, transparency: 70 };
-  const gap = 0.18;
+  const gap = rawBox.w * def.gapRatio;
+  // 图形只占正文区的一部分高度并垂直居中，比例来自 shared/lib/graphics.ts，与预览共用
+  const box = bandBox(rawBox, def.band);
+  const graphicId = def.id;
 
   const card = (x: number, y: number, w: number, h: number, text: string, index: number) => {
     s.addShape('roundRect', { x, y, w, h, fill: { color: hex(c.surface) }, line: cardLine, rectRadius: 0.06 });
@@ -33,10 +37,8 @@ function drawGraphic(s: any, graphicId: string, items: string[], theme: Theme, b
     case 'cycle-4':
     case 'matrix-2x2': {
       const cols = graphicId === 'columns-3' ? 3 : 2;
-      const rows = Math.ceil(items.length / cols);
-      const w = (box.w - gap * (cols - 1)) / cols;
-      const h = (box.h - gap * (rows - 1)) / rows;
-      items.forEach((item, i) => card(box.x + (i % cols) * (w + gap), box.y + Math.floor(i / cols) * (h + gap), w, h, item, i));
+      const rects = gridRects(box, items.length, cols, gap);
+      rects.forEach((rect, i) => card(rect.x, rect.y, rect.w, rect.h, items[i], i));
       break;
     }
     case 'vs-compare': {
@@ -47,22 +49,29 @@ function drawGraphic(s: any, graphicId: string, items: string[], theme: Theme, b
       break;
     }
     case 'steps-4': {
-      const w = (box.w - gap * (items.length - 1)) / items.length;
-      items.forEach((item, i) => {
-        const x = box.x + i * (w + gap);
-        s.addShape('chevron', { x, y: box.y, w, h: box.h, fill: { color: hex(i === 0 ? c.primary : c.surface) }, line: cardLine });
-        s.addText(`${i + 1}. ${item}`, { x: x + 0.12, y: box.y + 0.15, w: w - 0.3, h: box.h - 0.3, fontFace: theme.fonts.body, fontSize: 12, color: hex(c.text), valign: 'middle', fit: 'shrink' });
+      const rects = rowRects(box, items.length, gap);
+      rects.forEach((rect, i) => {
+        s.addShape('chevron', { x: rect.x, y: rect.y, w: rect.w, h: rect.h, fill: { color: hex(i === 0 ? c.primary : c.surface) }, line: { color: hex(c.primary), width: 1.5 } });
+        s.addText(`${i + 1}. ${items[i]}`, {
+          x: rect.x + Math.min(0.45, rect.w * 0.14),
+          y: rect.y + 0.1,
+          w: Math.max(0.6, rect.w - Math.min(0.9, rect.w * 0.28)),
+          h: rect.h - 0.2,
+          fontFace: theme.fonts.body,
+          fontSize: 12,
+          color: hex(i === 0 ? c.surface : c.text),
+          valign: 'middle',
+          align: 'left',
+          fit: 'shrink',
+        });
       });
       break;
     }
     case 'pyramid-3': {
-      const h = (box.h - gap * 2) / 3;
-      items.forEach((item, i) => {
-        const w = box.w * (0.5 + i * 0.25);
-        const x = box.x + (box.w - w) / 2;
-        const y = box.y + i * (h + gap);
-        s.addShape('roundRect', { x, y, w, h, fill: { color: hex(c.primary), transparency: [20, 45, 70][i] ?? 70 }, rectRadius: 0.06 });
-        s.addText(item, { x, y, w, h, align: 'center', valign: 'middle', fontFace: theme.fonts.body, fontSize: 13, bold: true, color: hex(c.surface) });
+      const rects = pyramidRects(box, items.length, gap);
+      rects.forEach((rect, i) => {
+        s.addShape('roundRect', { x: rect.x, y: rect.y, w: rect.w, h: rect.h, fill: { color: hex(c.primary), transparency: [20, 45, 70][i] ?? 70 }, rectRadius: 0.06 });
+        s.addText(items[i], { x: rect.x, y: rect.y, w: rect.w, h: rect.h, align: 'center', valign: 'middle', fontFace: theme.fonts.body, fontSize: 13, bold: true, color: hex(c.surface) });
       });
       break;
     }
@@ -78,14 +87,14 @@ function drawGraphic(s: any, graphicId: string, items: string[], theme: Theme, b
       break;
     }
     case 'kpi-cards': {
-      const w = (box.w - gap * (items.length - 1)) / items.length;
-      items.forEach((item, i) => {
-        const x = box.x + i * (w + gap);
-        s.addShape('roundRect', { x, y: box.y, w, h: box.h, fill: { color: hex(c.surface) }, line: cardLine, rectRadius: 0.06 });
-        const match = item.match(/^([^\d]*)([\d.,]+[^\d]*)(.*)$/);
-        const value = match ? `${match[1]}${match[2]}` : item;
-        s.addText(value, { x, y: box.y + box.h * 0.22, w, h: box.h * 0.34, align: 'center', valign: 'middle', fontFace: theme.fonts.title, fontSize: 26, bold: true, color: hex(c.primary), fit: 'shrink' });
-        s.addText(item, { x: x + 0.1, y: box.y + box.h * 0.58, w: w - 0.2, h: box.h * 0.34, align: 'center', valign: 'top', fontFace: theme.fonts.body, fontSize: 10, color: hex(c.textMuted), fit: 'shrink' });
+      const rects = rowRects(box, items.length, gap);
+      rects.forEach((rect, i) => {
+        const { x, y, w, h } = rect;
+        s.addShape('roundRect', { x, y, w, h, fill: { color: hex(c.surface) }, line: cardLine, rectRadius: 0.06 });
+        const match = items[i].match(/^([^\d]*)([\d.,]+[^\d]*)(.*)$/);
+        const value = match ? `${match[1]}${match[2]}` : items[i];
+        s.addText(value, { x, y: y + h * 0.14, w, h: h * 0.44, align: 'center', valign: 'middle', fontFace: theme.fonts.title, fontSize: 24, bold: true, color: hex(c.primary), fit: 'shrink' });
+        s.addText(items[i], { x: x + 0.1, y: y + h * 0.6, w: w - 0.2, h: h * 0.36, align: 'center', valign: 'top', fontFace: theme.fonts.body, fontSize: 10, color: hex(c.textMuted), fit: 'shrink' });
       });
       break;
     }
@@ -137,7 +146,7 @@ export async function exportPptx(name: string, slides: Slide[], theme: Theme, as
       const textOpts = { fontFace: theme.fonts.body, fontSize: bodyPt, color: hex(c.text), valign: 'top' as const, fit: 'shrink' as const };
       const graphic = findGraphic(slide.graphic);
       if (graphic && fitsGraphicSlots(graphic, slide.bullets.length)) {
-        drawGraphic(s, graphic.id, slide.bullets.slice(0, graphic.slots[1]), theme, { x: padX, y: top, w: bodyW, h: bodyH });
+        drawGraphic(s, graphic, slide.bullets.slice(0, graphic.slots[1]), theme, { x: padX, y: top, w: bodyW, h: bodyH });
       } else if (m.layout === 'center') {
         s.addText(makeBullets(slide.bullets, false), { ...textOpts, x: padX + 0.8, y: top, w: bodyW - 1.6, h: bodyH, align: 'center', valign: 'middle' });
       } else if (m.layout === 'list') {

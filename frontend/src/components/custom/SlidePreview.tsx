@@ -111,8 +111,10 @@ export default function SlidePreview({ slide, theme, aspect, index, total, showW
             </div>
             <div className="flex min-h-0 flex-1">
               {graphic ? (
-                <div className="w-full">
-                  <SlideGraphic slide={slide} theme={theme} def={graphic} />
+                <div className="flex w-full items-center">
+                  <div className="w-full" style={{ height: `${Math.round(graphic.band * 100)}%` }}>
+                    <SlideGraphic slide={slide} theme={theme} def={graphic} />
+                  </div>
                 </div>
               ) : (
                 <>
