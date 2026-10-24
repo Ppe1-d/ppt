@@ -139,6 +139,27 @@ curl -X POST http://localhost:3000/api/ai/generate \
 
 模型输出可带 `graphic` 字段。服务端会校验：图形存在、已实现渲染、且该页要点数落在槽位区间内，三者不满足就丢弃该图形并记录一条 `warnings`；prompt 里只列已渲染的图形及其槽位。
 
+### 动效
+
+pptxgenjs 没有任何动效 API（在 `dist` 与 `types` 里搜 `transition`/`animation` 均为零命中），所以动效分两处实现：
+
+| 位置 | 做法 | 生效范围 |
+| --- | --- | --- |
+| 演示模式 | `index.css` 的 `.slide-enter` 关键帧（淡入 + 轻微上移），翻页时按 `slide.id` 重挂载触发；`prefers-reduced-motion` 时关闭 | 只在网页里 |
+| 导出 pptx | `pptxTransitions.ts`：解包 → 往每页 `slideN.xml` 的 `</p:sld>` 前插 `<p:transition>`（默认 fade，可选 push/wipe/split）→ 重新打包 | PowerPoint / WPS 里 |
+
+**不做**逐元素入场动画：那是 `<p:timing>`，结构复杂、写错容易让文件打不开。
+
+### 二轮视觉复核
+
+生成完成后，前端把每页渲染成 JPEG（`captureSlides.ts`，离屏 React 根 + html2canvas），POST 到 `/api/ai/refine`，由视觉模型逐页找版面问题，返回**补丁**而不是重写整页。
+
+请求体：`provider`、`model`、`apiKey`、`slides`、`images: [{index, dataUrl}]`。返回 `{ skipped, reason?, patches, warnings, reviewed, durationMs }`。
+
+- 供应商能力：`backend/ai/providers.ts` 里每家带 `vision` 标记。DeepSeek 文本模型为 `false`，此时接口返回 `skipped: true` 和原因，前端静默保留初版。
+- 补丁校验：`contentType` 必须满足 `fitsType`，`graphic` 必须存在、已渲染且与要点数匹配，否则丢弃该字段并记一条 `warnings`。
+- 失败静默：二轮任何异常都不影响已生成的页面。
+
 ### 前端
 
 导航栏右上角齿轮打开「AI 生成设置」：选供应商、选内容风格、填模型（留空用默认）、填密钥（可选显示）、决定是否「记住密钥」，「测试连接」会发一句最小请求验证。

@@ -33,7 +33,9 @@ export default function PresentationMode({ slides, index, theme, aspect, onIndex
         <X className="h-5 w-5" />
       </button>
       <div style={{ width: maxW }}>
-        <SlidePreview slide={slide} theme={theme} aspect={aspect} index={index} total={slides.length} />
+        <div key={slide.id || index} className="slide-enter">
+          <SlidePreview slide={slide} theme={theme} aspect={aspect} index={index} total={slides.length} />
+        </div>
       </div>
       <div className="mt-4 flex items-center gap-4 text-white">
         <button type="button" aria-label="上一页" disabled={index === 0} onClick={() => onIndex(index - 1)} className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30">

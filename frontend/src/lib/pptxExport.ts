@@ -3,6 +3,7 @@ import { computeMetrics } from '@shared/lib/slideRules';
 import { findGraphic, fitsGraphicSlots, type GraphicDef } from '@shared/lib/graphics';
 import { bandBox, gridRects, pyramidRects, rowRects } from '@shared/lib/graphicGeometry';
 import type { Theme } from '@shared/lib/themes';
+import { downloadBlob, injectSlideTransitions, type TransitionKind } from '@/lib/pptxTransitions';
 
 const hex = (c: string) => c.replace('#', '').toUpperCase();
 
@@ -109,7 +110,13 @@ function stamp(): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
 }
 
-export async function exportPptx(name: string, slides: Slide[], theme: Theme, aspect: AspectRatio): Promise<string> {
+export async function exportPptx(
+  name: string,
+  slides: Slide[],
+  theme: Theme,
+  aspect: AspectRatio,
+  transition: TransitionKind = 'fade',
+): Promise<string> {
   const mod = await import('pptxgenjs');
   const PptxGenJS = mod.default;
   const pptx = new PptxGenJS();
@@ -171,6 +178,9 @@ export async function exportPptx(name: string, slides: Slide[], theme: Theme, as
 
   const safeName = (name || '未命名项目').replace(/[\\/:*?"<>|]/g, '_');
   const fileName = `${safeName}_${stamp()}.pptx`;
-  await pptx.writeFile({ fileName });
+
+  const raw = (await pptx.write({ outputType: 'arraybuffer' })) as ArrayBuffer;
+  const { data } = await injectSlideTransitions(raw, transition);
+  downloadBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), fileName);
   return fileName;
 }
