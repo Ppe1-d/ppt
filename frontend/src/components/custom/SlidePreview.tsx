@@ -185,6 +185,80 @@ export default function SlidePreview({ slide, theme, aspect, index, total, showW
                       ))}
                     </div>
                   )}
+                  {m.layout === 'sidebar' && (
+                    <div className="flex w-full items-stretch" style={{ gap: '2.4cqw' }}>
+                      <div style={{ width: '1.1cqw', borderRadius: '1cqw', background: c.primary }} />
+                      <div className="flex flex-1 items-center">
+                        <Bullets items={slide.bullets} emphasis={emphasis} theme={theme} font={m.fontCqw} />
+                      </div>
+                    </div>
+                  )}
+                  {m.layout === 'stat-left' && (
+                    <div className="grid w-full items-center" style={{ gridTemplateColumns: 'minmax(12cqw, 32%) 1fr', gap: '3cqw' }}>
+                      <div
+                        style={{
+                          fontFamily: theme.fonts.titleStack ?? theme.fonts.stack,
+                          color: c.primary,
+                          fontWeight: 800,
+                          fontSize: `${m.fontCqw * 2.1}cqw`,
+                          lineHeight: 1.15,
+                        }}
+                      >
+                        {slide.bullets[0]}
+                      </div>
+                      <Bullets
+                        items={slide.bullets.slice(1)}
+                        emphasis={emphasis.slice(1)}
+                        theme={theme}
+                        font={m.fontCqw * 0.92}
+                      />
+                    </div>
+                  )}
+                  {m.layout === 'timeline-v' && (
+                    <div className="flex w-full flex-col justify-center" style={{ gap: `${m.fontCqw * 0.6}cqw` }}>
+                      {slide.bullets.map((item, i) => (
+                        <div key={`${i}-${item.slice(0, 6)}`} className="flex items-stretch" style={{ gap: '1.4cqw' }}>
+                          <div className="flex flex-col items-center" style={{ width: '1.6cqw' }}>
+                            <div style={{ width: '1.3cqw', height: '1.3cqw', borderRadius: '50%', background: c.primary, marginTop: `${m.fontCqw * 0.35}cqw` }} />
+                            {i < slide.bullets.length - 1 && (
+                              <div style={{ flex: 1, width: '0.18cqw', minHeight: '1.6cqw', background: `${c.primary}44` }} />
+                            )}
+                          </div>
+                          <span
+                            style={{
+                              fontSize: `${m.fontCqw * EMPHASIS_SCALE[emphasis[i] ?? 'normal']}cqw`,
+                              color: (emphasis[i] ?? 'normal') === 'muted' ? c.textMuted : c.text,
+                              lineHeight: 1.5,
+                            }}
+                          >
+                            {item}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {m.layout === 'statement' && (
+                    <div className="flex w-full flex-col items-center justify-center" style={{ gap: '2.2cqw', textAlign: 'center' }}>
+                      <div
+                        style={{
+                          fontFamily: theme.fonts.titleStack ?? theme.fonts.stack,
+                          fontSize: `${m.fontCqw * 1.7}cqw`,
+                          fontWeight: 700,
+                          color: c.secondary,
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        {slide.bullets[0]}
+                      </div>
+                      <div className="flex flex-col" style={{ gap: '0.9cqw' }}>
+                        {slide.bullets.slice(1).map((item, i) => (
+                          <span key={`${i}-${item.slice(0, 6)}`} style={{ fontSize: `${m.fontCqw * 0.9}cqw`, color: c.textMuted, lineHeight: 1.5 }}>
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {m.layout === 'numbered' && (
                     <div className="flex w-full flex-col justify-center" style={{ gap: `${m.fontCqw * 0.9}cqw` }}>
                       {slide.bullets.map((item, i) => (

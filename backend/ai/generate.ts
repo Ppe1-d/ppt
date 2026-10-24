@@ -11,7 +11,7 @@ import { resolveStyle, type SlideStyle } from '../../shared/lib/styles';
 import type { ResolvedProvider } from './providers';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
-const LAYOUT_CODES = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered'] as const;
+const LAYOUT_CODES = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered', 'sidebar', 'stat-left', 'timeline-v', 'statement'] as const;
 
 const aiSlideSchema = z.object({
   title: z.string().min(1).max(120),
@@ -113,7 +113,7 @@ function extractJson(text: string): unknown {
  * 只动 T2/T8 且有 3-6 条要点、非 dense、无图形的页，其余保持原样。
  */
 function diversifyLayouts(slides: Slide[]): void {
-  const pool: LayoutId[] = ['list', 'cards', 'numbered', 'two-col'];
+  const pool: LayoutId[] = ['list', 'cards', 'numbered', 'two-col', 'sidebar', 'timeline-v'];
   let cursor = 0;
   let prev: LayoutId | null = null;
 

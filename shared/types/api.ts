@@ -23,7 +23,17 @@ export type ContentTypeCode = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | '
 export type Density = 'sparse' | 'moderate' | 'dense';
 /** 要点的重要程度：key 强调（放大加粗）、normal 常规、muted 弱化（缩小变灰） */
 export type EmphasisLevel = 'key' | 'normal' | 'muted';
-export type LayoutId = 'center' | 'list' | 'two-col' | 'visual' | 'cards' | 'numbered';
+export type LayoutId =
+  | 'center'
+  | 'list'
+  | 'two-col'
+  | 'visual'
+  | 'cards'
+  | 'numbered'
+  | 'sidebar'
+  | 'stat-left'
+  | 'timeline-v'
+  | 'statement';
 export type AspectRatio = '16:9' | '4:3';
 export type ProjectStatus = 'draft' | 'generated' | 'exported';
 

@@ -133,6 +133,25 @@ curl -X POST http://localhost:3000/api/ai/generate \
 - 主题新增 `fonts.titleStack`：`academic-green`、`creative-minimal`、`solar-paper`、`moon-indigo`、`night-amber` 用宋体标题，`warm-sunrise`、`beige-classic`、`gaia-blue` 用楷体，其余黑体。
 - 字号自适应补了「内容少就放大」：装得下时按 1.08/1.18/1.28/1.38 档放大到填充约 82% 高度，上限 3.9cqw，减少半页空白。
 
+### 版式
+
+10 种版式（`shared/lib/slideRules.ts` 的 `LAYOUT_IDS`），预览、导出、缩略图、prompt 四处必须同时实现，由 `scripts/check-layout-coverage.ts` 强制检查：
+
+| id | 名称 | 适用 |
+| --- | --- | --- |
+| `center` | 居中大字 | 2-3 条短句、强调 |
+| `list` | 单栏列表 | 常规要点 |
+| `two-col` | 双栏 | 4 条以上要点 |
+| `visual` | 图文并排 | 左文右示意 |
+| `cards` | 卡片网格 | 4-6 条并列 |
+| `numbered` | 编号清单 | 有先后顺序 |
+| `sidebar` | 侧栏强调 | 结论型页 |
+| `stat-left` | 左大数字 | 有一个压倒性数字 |
+| `timeline-v` | 纵向时间线 | 时间推进、里程碑 |
+| `statement` | 主张页 | 一句话观点 + 支撑小字 |
+
+模型没指定版式时，`diversifyLayouts` 会在 `list/cards/numbered/two-col/sidebar/timeline-v` 之间轮换，相邻页不重复。
+
 ### 图形库
 
 图形由代码绘制，不用第三方素材：预览走 HTML/SVG（`SlideGraphic.tsx`），导出走 pptxgenjs 原生形状（`pptxExport.ts` 的 `drawGraphic`），因此图形跟随主题变色、导出件里仍是矢量可编辑，也没有版权问题。

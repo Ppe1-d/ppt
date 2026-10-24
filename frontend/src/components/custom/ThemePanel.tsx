@@ -54,6 +54,35 @@ function LayoutThumb({ layout }: { layout: LayoutId }) {
           <div className="h-5 rounded-sm border border-[var(--sp-primary)]/40 bg-[var(--sp-primary)]/10" />
         </div>
       )}
+      {layout === 'sidebar' && (
+        <div className="flex w-full items-stretch gap-1.5">
+          <div className="w-1 rounded-sm bg-[var(--sp-primary)]" />
+          <div className="flex flex-1 flex-col gap-1"><div className={bar} /><div className={`${bar} w-4/5`} /><div className={`${bar} w-3/5`} /></div>
+        </div>
+      )}
+      {layout === 'stat-left' && (
+        <div className="flex w-full items-center gap-2">
+          <div className="text-[13px] font-extrabold text-[var(--sp-primary)]">88%</div>
+          <div className="flex flex-1 flex-col gap-1"><div className={bar} /><div className={`${bar} w-3/4`} /></div>
+        </div>
+      )}
+      {layout === 'timeline-v' && (
+        <div className="flex w-full flex-col gap-1">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--sp-primary)]" />
+              <div className={`${bar} ${i === 0 ? 'w-4/5' : i === 1 ? 'w-3/5' : 'w-2/3'}`} />
+            </div>
+          ))}
+        </div>
+      )}
+      {layout === 'statement' && (
+        <div className="flex w-full flex-col items-center justify-center gap-1">
+          <div className="h-1.5 w-4/5 rounded bg-[var(--sp-secondary)]/70" />
+          <div className="h-1 w-3/5 rounded bg-[var(--sp-muted)]/50" />
+          <div className="h-1 w-2/5 rounded bg-[var(--sp-muted)]/40" />
+        </div>
+      )}
       {layout === 'cards' && (
         <div className="grid w-full grid-cols-2 gap-1.5">
           {[0, 1, 2, 3].map((i) => (

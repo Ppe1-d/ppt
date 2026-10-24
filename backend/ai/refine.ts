@@ -7,7 +7,7 @@ import type { ContentTypeCode, Slide } from '../../shared/types/api';
 import type { ResolvedProvider } from './providers';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
-const LAYOUTS = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered'] as const;
+const LAYOUTS = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered', 'sidebar', 'stat-left', 'timeline-v', 'statement'] as const;
 
 const patchSchema = z.object({
   index: z.number().int().min(0).max(200),
@@ -27,7 +27,7 @@ export interface RefinePatch {
   reason?: string;
   bullets?: string[];
   contentType?: ContentTypeCode;
-  layout?: 'center' | 'list' | 'two-col' | 'visual' | 'cards' | 'numbered' | null;
+  layout?: (typeof LAYOUTS)[number] | null;
   graphic?: string | null;
   emphasis?: Array<'key' | 'normal' | 'muted'>;
 }

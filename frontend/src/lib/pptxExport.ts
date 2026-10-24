@@ -203,12 +203,36 @@ export async function exportPptx(
           s.addText(String(i + 1).padStart(2, '0'), { x: padX, y, w: 0.9, h: rowH, fontFace: theme.fonts.title, fontSize: Math.round(bodyPt * 0.9), bold: true, color: hex(c.primary), valign: 'middle', transparency: 35 });
           s.addText(item, { x: padX + 1.0, y, w: bodyW - 1.0, h: rowH, fontFace: theme.fonts.body, fontSize: bodyPt, color: hex(c.text), valign: 'middle', fit: 'shrink' });
         });
-      } else {
+      } else if (m.layout === 'sidebar') {
+        s.addShape('rect', { x: padX, y: top, w: 0.12, h: bodyH, fill: { color: hex(c.primary) } });
+        s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX + 0.5, y: top, w: bodyW - 0.5, h: bodyH, valign: 'middle' });
+      } else if (m.layout === 'stat-left') {
+        const leftW = bodyW * 0.34;
+        s.addText(slide.bullets[0] ?? '', { x: padX, y: top, w: leftW, h: bodyH, fontFace: theme.fonts.title, fontSize: Math.round(bodyPt * 2), bold: true, color: hex(c.primary), valign: 'middle', fit: 'shrink' });
+        s.addText(makeBullets(slide.bullets.slice(1), true, 1), { ...textOpts, x: padX + leftW + 0.3, y: top, w: bodyW - leftW - 0.3, h: bodyH, valign: 'middle' });
+      } else if (m.layout === 'timeline-v') {
+        const rowH = Math.min(1.1, bodyH / Math.max(1, slide.bullets.length));
+        const startY = top + (bodyH - rowH * slide.bullets.length) / 2;
+        s.addShape('rect', { x: padX + 0.08, y: startY, w: 0.03, h: rowH * Math.max(0, slide.bullets.length - 1), fill: { color: hex(c.primary), transparency: 60 } });
+        slide.bullets.forEach((item, i) => {
+          const y = startY + i * rowH;
+          s.addShape('ellipse', { x: padX, y: y + rowH / 2 - 0.09, w: 0.18, h: 0.18, fill: { color: hex(c.primary) } });
+          s.addText(item, { x: padX + 0.4, y, w: bodyW - 0.4, h: rowH, fontFace: theme.fonts.body, fontSize: bodyPt, color: hex(c.text), valign: 'middle', fit: 'shrink' });
+        });
+      } else if (m.layout === 'statement') {
+        s.addText(slide.bullets[0] ?? '', { x: padX + 0.6, y: top + bodyH * 0.12, w: bodyW - 1.2, h: bodyH * 0.5, align: 'center', valign: 'middle', fontFace: theme.fonts.title, fontSize: Math.round(bodyPt * 1.7), bold: true, color: hex(c.secondary), fit: 'shrink' });
+        const rest = slide.bullets.slice(1);
+        if (rest.length > 0) {
+          s.addText(rest.map((b) => ({ text: b, options: { breakLine: true, paraSpaceAfter: 6 } })), { fontFace: theme.fonts.body, fontSize: Math.round(bodyPt * 0.85), color: hex(c.textMuted), align: 'center', x: padX + 1.2, y: top + bodyH * 0.64, w: bodyW - 2.4, h: bodyH * 0.3, valign: 'top', fit: 'shrink' });
+        }
+      } else if (m.layout === 'visual') {
         const colW = (bodyW - 0.5) / 2;
-        s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX, y: top, w: colW, h: bodyH });
+        s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX, y: top, w: colW, h: bodyH, valign: m.fill < 0.7 ? 'middle' : 'top' });
         const label = ['T3', 'T9'].includes(slide.contentType) ? '图表占位' : slide.contentType === 'T4' ? '流程图占位' : slide.contentType === 'T6' ? '表格占位' : '图片占位';
         s.addShape('roundRect', { x: padX + colW + 0.5, y: top, w: colW, h: bodyH, fill: { color: hex(c.surface) }, line: { color: hex(c.primary), width: 1, dashType: 'dash' }, rectRadius: 0.1 });
         s.addText(label, { x: padX + colW + 0.5, y: top, w: colW, h: bodyH, align: 'center', valign: 'middle', fontFace: theme.fonts.body, fontSize: 18, color: hex(c.textMuted) });
+      } else {
+        s.addText(makeBullets(slide.bullets, true), { ...textOpts, x: padX, y: top, w: bodyW, h: bodyH, valign: 'middle' });
       }
     }
     s.addShape('line', { x: padX, y: H - 0.65, w: bodyW, h: 0, line: { color: hex(c.textMuted), width: 0.5 } });

@@ -19,9 +19,24 @@ export const LAYOUT_META: Record<LayoutId, { name: string }> = {
   visual: { name: '图文并排' },
   cards: { name: '卡片网格' },
   numbered: { name: '编号清单' },
+  sidebar: { name: '侧栏强调' },
+  'stat-left': { name: '左大数字' },
+  'timeline-v': { name: '纵向时间线' },
+  statement: { name: '主张页' },
 };
 
-export const LAYOUT_IDS: LayoutId[] = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered'];
+export const LAYOUT_IDS: LayoutId[] = [
+  'center',
+  'list',
+  'two-col',
+  'visual',
+  'cards',
+  'numbered',
+  'sidebar',
+  'stat-left',
+  'timeline-v',
+  'statement',
+];
 
 export function newId(prefix = 's'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
