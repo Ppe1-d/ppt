@@ -5,6 +5,7 @@ import { listProviders, resolveProvider } from '../ai/providers';
 import { chatCompletion, listModels, streamChatCompletion, type ChatMessage } from '../ai/client';
 import { generateSlides, generateSlidesStream } from '../ai/generate';
 import { refineSlides } from '../ai/refine';
+import { searchWeb, hitsToReferences, SEARCH_PROVIDERS } from '../ai/search';
 import type { Slide } from '../../shared/types/api';
 
 const router = Router();
@@ -27,6 +28,43 @@ const chatSchema = z.object({
 
 router.get('/providers', (_req: Request, res: Response) => {
   res.json({ success: true, data: listProviders() });
+});
+
+const searchSchema = z.object({
+  provider: z.string().max(32).optional(),
+  apiKey: z.string().max(512).optional(),
+  query: z.string().min(1).max(200),
+  count: z.number().int().min(1).max(10).optional(),
+});
+
+/** GET /api/ai/search/providers：列出可用搜索源及免费额度说明 */
+router.get('/search/providers', (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: SEARCH_PROVIDERS.map((item) => ({
+      id: item.id,
+      label: item.label,
+      freeNote: item.freeNote,
+      docUrl: item.docUrl,
+    })),
+  });
+});
+
+/** POST /api/ai/search：单次检索，用于设置里的「测试检索」 */
+router.post('/search', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const input = searchSchema.parse(req.body);
+    const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+    const result = await searchWeb({
+      providerId: input.provider,
+      apiKey: input.apiKey || headerKey,
+      query: input.query,
+      count: input.count,
+    });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
 });
 
 const modelsSchema = z.object({
@@ -54,6 +92,14 @@ const generateSchema = z.object({
   outlineText: z.string().min(1).max(100000),
   /** 用户手填的参考资料，拼进 prompt */
   references: z.string().max(6000).optional(),
+  /** 生成前联网检索：结果并入参考资料 */
+  search: z
+    .object({
+      provider: z.string().max(32).optional(),
+      apiKey: z.string().max(512).optional(),
+      maxQueries: z.number().int().min(1).max(5).optional(),
+    })
+    .optional(),
   provider: z.string().max(64).optional(),
   model: z.string().max(128).optional(),
   apiKey: z.string().max(512).optional(),
@@ -61,6 +107,47 @@ const generateSchema = z.object({
   maxSlides: z.number().int().min(1).max(60).optional(),
   aspect: z.enum(['16:9', '4:3']).optional(),
 });
+
+function deriveQueries(outlineText: string, max: number): string[] {
+  const lines = outlineText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const headings = lines
+    .filter((line) => /^([一二三四五六七八九十]+[、.．]|\d+[.、．]|#)/.test(line))
+    .map((line) => line.replace(/^#+\s*/, '').replace(/^([一二三四五六七八九十]+[、.．]|\d+[.、．])\s*/, '').slice(0, 30));
+  const picks = headings.length > 0 ? headings : lines.map((line) => line.slice(0, 30));
+  return picks.slice(0, max).filter((query) => query.length > 0);
+}
+
+/** 联网检索并把结果拼到参考资料里；任何失败都不阻断生成 */
+async function withSearchReferences(
+  input: z.infer<typeof generateSchema>,
+): Promise<{ references?: string; sources: Array<{ title: string; url: string }> }> {
+  const sources: Array<{ title: string; url: string }> = [];
+  if (!input.search) return { references: input.references, sources };
+
+  try {
+    const queries = deriveQueries(input.outlineText, input.search.maxQueries ?? 3);
+    const blocks: string[] = [];
+    for (const query of queries) {
+      const { hits } = await searchWeb({
+        providerId: input.search.provider,
+        apiKey: input.search.apiKey,
+        query,
+      });
+      sources.push(...hits.map((hit) => ({ title: hit.title, url: hit.url })));
+      blocks.push(hitsToReferences(query, hits));
+    }
+    const retrieved = blocks.filter(Boolean).join('\n\n').slice(0, 6000);
+    console.log('[ai/search] queries=%d sources=%d', queries.length, sources.length);
+    const merged = [input.references?.trim(), retrieved].filter(Boolean).join('\n\n');
+    return { references: merged || undefined, sources };
+  } catch (err) {
+    console.warn('[ai/search] 检索失败，已跳过:', err instanceof Error ? err.message : err);
+    return { references: input.references, sources };
+  }
+}
 
 function readProvider(req: Request, input: z.infer<typeof generateSchema>) {
   const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
@@ -75,10 +162,11 @@ router.post('/generate', async (req: Request, res: Response, next: NextFunction)
   try {
     const input = generateSchema.parse(req.body);
     const provider = readProvider(req, input);
+    const { references, sources } = await withSearchReferences(input);
     const result = await generateSlides({
       provider,
       outlineText: input.outlineText,
-      references: input.references,
+      references,
       styleId: input.style,
       maxSlides: input.maxSlides,
       aspect: input.aspect,
@@ -92,7 +180,7 @@ router.post('/generate', async (req: Request, res: Response, next: NextFunction)
       result.durationMs,
       result.warnings.length,
     );
-    res.json({ success: true, data: result });
+    res.json({ success: true, data: { ...result, sources } });
   } catch (err) {
     next(err);
   }
@@ -112,10 +200,18 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
     return next(err);
   }
 
+  const { references, sources } = await withSearchReferences(input);
+
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
+
+  if (sources.length > 0) {
+    res.write(`data: ${JSON.stringify({ type: 'sources', sources })}
+
+`);
+  }
 
   const controller = new AbortController();
   res.on('close', () => {
@@ -126,7 +222,7 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
     for await (const event of generateSlidesStream({
       provider,
       outlineText: input.outlineText,
-      references: input.references,
+      references,
       styleId: input.style,
       maxSlides: input.maxSlides,
       aspect: input.aspect,
@@ -256,10 +352,18 @@ router.post('/chat', async (req: Request, res: Response, next: NextFunction) => 
     return;
   }
 
+  const { references, sources } = await withSearchReferences(input);
+
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
+
+  if (sources.length > 0) {
+    res.write(`data: ${JSON.stringify({ type: 'sources', sources })}
+
+`);
+  }
 
   const controller = new AbortController();
   // 用 res 的 close 判断客户端断开；req 在 body 读完时就会 close，会把正常请求也中断掉
