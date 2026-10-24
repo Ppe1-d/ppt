@@ -1,0 +1,92 @@
+[
+  {
+    "id": "campus-blue",
+    "name": "校园蓝",
+    "scene": "business",
+    "reason": "课程答辩与项目汇报，蓝色系克制",
+    "keywords": ["课程", "答辩", "项目", "汇报", "校园"],
+    "dataFriendly": true,
+    "colors": {
+      "primary": "#2563EB",
+      "secondary": "#1E293B",
+      "accent": "#7C3AED",
+      "background": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "text": "#0F172A",
+      "textMuted": "#475569"
+    },
+    "fonts": {
+      "title": "Microsoft YaHei",
+      "body": "Microsoft YaHei",
+      "stack": "\"Microsoft YaHei\", \"PingFang SC\", \"Noto Sans SC\", system-ui, sans-serif"
+    }
+  },
+  {
+    "id": "ink-wash",
+    "name": "水墨灰",
+    "scene": "academic",
+    "reason": "学术汇报与文献综述，宋体标题有纸感",
+    "keywords": ["研究", "论文", "文献", "方法", "实验"],
+    "dataFriendly": true,
+    "colors": {
+      "primary": "#4B5563",
+      "secondary": "#111827",
+      "accent": "#B45309",
+      "background": "#F7F6F2",
+      "surface": "#FFFFFF",
+      "text": "#1F2937",
+      "textMuted": "#6B7280"
+    },
+    "fonts": {
+      "title": "SimSun",
+      "body": "Microsoft YaHei",
+      "stack": "\"Microsoft YaHei\", \"PingFang SC\", \"Noto Sans SC\", system-ui, sans-serif",
+      "titleStack": "\"SimSun\", \"Songti SC\", \"Noto Serif SC\", serif"
+    }
+  },
+  {
+    "id": "neon-night",
+    "name": "霓虹夜",
+    "scene": "creative",
+    "reason": "产品发布与品牌宣讲，暗底高对比",
+    "keywords": ["发布", "品牌", "创意", "营销", "新品"],
+    "dataFriendly": false,
+    "colors": {
+      "primary": "#22D3EE",
+      "secondary": "#F8FAFC",
+      "accent": "#F472B6",
+      "background": "#0B1020",
+      "surface": "#161C33",
+      "text": "#E2E8F0",
+      "textMuted": "#94A3B8"
+    },
+    "fonts": {
+      "title": "Microsoft YaHei",
+      "body": "Microsoft YaHei",
+      "stack": "\"Microsoft YaHei\", \"PingFang SC\", \"Noto Sans SC\", system-ui, sans-serif"
+    }
+  },
+  {
+    "id": "quiet-sand",
+    "name": "静沙",
+    "scene": "minimal",
+    "reason": "高层简报与快速同步，留白优先",
+    "keywords": ["简报", "同步", "总结", "复盘", "汇报"],
+    "dataFriendly": false,
+    "colors": {
+      "primary": "#8B5E34",
+      "secondary": "#292524",
+      "accent": "#0E7490",
+      "background": "#FAF7F2",
+      "surface": "#FFFFFF",
+      "text": "#292524",
+      "textMuted": "#78716C"
+    },
+    "fonts": {
+      "title": "KaiTi",
+      "body": "Microsoft YaHei",
+      "stack": "\"Microsoft YaHei\", \"PingFang SC\", \"Noto Sans SC\", system-ui, sans-serif",
+      "titleStack": "\"KaiTi\", \"Kaiti SC\", \"STKaiti\", serif"
+    }
+  }
+]

@@ -269,6 +269,14 @@ npm run dev        # vite，/api 已代理到 3000，无需 VITE_API_URL
 - 停用的模板对普通用户不可见，管理员仍能看到并重新启用。
 - 只支持**主题模板**（配色 + 字体）。版式模板必须配渲染代码，不接受上传。
 
+### 演示材料
+
+| 文件 | 用途 |
+| --- | --- |
+| [demo/templates-sample.json](demo/templates-sample.json) | 4 个主题模板，管理员页「批量导入」整段粘贴即可 |
+| [docs/demo-script.md](docs/demo-script.md) | 约 10 分钟录屏脚本，含检查清单与备用话术 |
+| [docs/demo-outline.md](docs/demo-outline.md) | 介绍本系统的演示大纲，可直接粘进大纲框生成 |
+
 ### 数据存储
 
 默认**不需要数据库**：项目写到 `backend/data/projects.json`（账号 `users.json`、模板 `themes.json` 同目录）（已加入 `.gitignore`），写入用「临时文件 + rename」保证原子性，并用串行队列避免并发覆盖。
