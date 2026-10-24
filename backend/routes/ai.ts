@@ -1,8 +1,9 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { AppError } from '../middleware/errorHandler';
 import { listProviders, resolveProvider } from '../ai/providers';
 import { chatCompletion, streamChatCompletion, type ChatMessage } from '../ai/client';
-import { generateSlides } from '../ai/generate';
+import { generateSlides, generateSlidesStream } from '../ai/generate';
 
 const router = Router();
 
@@ -31,8 +32,15 @@ const generateSchema = z.object({
   provider: z.string().max(64).optional(),
   model: z.string().max(128).optional(),
   apiKey: z.string().max(512).optional(),
+  style: z.string().max(32).optional(),
   maxSlides: z.number().int().min(1).max(60).optional(),
+  aspect: z.enum(['16:9', '4:3']).optional(),
 });
+
+function readProvider(req: Request, input: z.infer<typeof generateSchema>) {
+  const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+  return resolveProvider(input.provider, input.model, input.apiKey || headerKey);
+}
 
 /**
  * POST /api/ai/generate
@@ -41,16 +49,63 @@ const generateSchema = z.object({
 router.post('/generate', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = generateSchema.parse(req.body);
-    const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
-    const provider = resolveProvider(input.provider, input.model, input.apiKey || headerKey);
+    const provider = readProvider(req, input);
     const result = await generateSlides({
       provider,
       outlineText: input.outlineText,
+      styleId: input.style,
       maxSlides: input.maxSlides,
+      aspect: input.aspect,
     });
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
+  }
+});
+
+/**
+ * POST /api/ai/generate/stream
+ * 逐页返回 SSE：每凑齐一页发 {type:"slide"...}，结束时 {type:"done"}，出错发 {type:"error"}。
+ */
+router.post('/generate/stream', async (req: Request, res: Response, next: NextFunction) => {
+  let input: z.infer<typeof generateSchema>;
+  let provider;
+  try {
+    input = generateSchema.parse(req.body);
+    provider = readProvider(req, input);
+  } catch (err) {
+    return next(err);
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+
+  try {
+    for await (const event of generateSlidesStream({
+      provider,
+      outlineText: input.outlineText,
+      styleId: input.style,
+      maxSlides: input.maxSlides,
+      aspect: input.aspect,
+      signal: controller.signal,
+    })) {
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+    }
+  } catch (err) {
+    if (!controller.signal.aborted) {
+      const message = err instanceof Error ? err.message : String(err);
+      const code = err instanceof AppError ? err.code : 'AI_GENERATE_FAILED';
+      res.write(`data: ${JSON.stringify({ type: 'error', code, message })}\n\n`);
+    }
+  } finally {
+    res.end();
   }
 });
 

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler';
 import { computeDensity, newId } from '../../shared/lib/slideRules';
-import type { Slide } from '../../shared/types/api';
-import { chatCompletion } from './client';
+import type { ContentTypeCode, Slide } from '../../shared/types/api';
+import { chatCompletion, streamChatCompletion } from './client';
+import { createObjectStreamExtractor } from './jsonStream';
 import { buildSlidePrompt } from './prompt';
+import { resolveStyle, type SlideStyle } from './styles';
 import type { ResolvedProvider } from './providers';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
@@ -19,6 +21,77 @@ const aiPayloadSchema = z.union([
   z.array(aiSlideSchema),
   z.object({ slides: z.array(aiSlideSchema) }),
 ]);
+
+const FLOW_WORDS = ['首先', '然后', '其次', '最后', '步骤', '阶段', '第一', '第二', '第三', '流程', '时间线', '→'];
+const ACTION_WORDS = ['下一步', '计划', '建议', '行动', '安排', '落实', '推进', '待办', '里程碑', '负责人'];
+const TREND_WORDS = ['增长', '下降', '提升', '下滑', '上升', '趋势', '同比', '环比', 'CAGR', '涨幅', '跌幅'];
+
+function digitCount(text: string): number {
+  return (text.match(/\d+(?:\.\d+)?/g) ?? []).length;
+}
+
+/** 类型判据：模型声明的 contentType 是否被内容支撑 */
+function fitsType(code: ContentTypeCode, slide: { title: string; bullets: string[] }): boolean {
+  const text = slide.title + slide.bullets.join('');
+  const numbers = digitCount(text);
+  const totalChars = slide.bullets.reduce((sum, bullet) => sum + bullet.length, 0);
+
+  switch (code) {
+    case 'T1':
+      return slide.bullets.length <= 3;
+    case 'T3':
+      return numbers >= 2;
+    case 'T6':
+      return numbers >= 2 || slide.bullets.filter((bullet) => /[｜|\t]/.test(bullet)).length >= 2;
+    case 'T9':
+      return numbers >= 1 && TREND_WORDS.some((word) => text.includes(word));
+    case 'T4':
+      return FLOW_WORDS.some((word) => text.includes(word));
+    case 'T7':
+      return slide.bullets.length <= 2 && totalChars <= 40;
+    case 'T8':
+      return ACTION_WORDS.some((word) => text.includes(word)) || slide.bullets.length <= 3;
+    default:
+      return slide.bullets.length >= 1;
+  }
+}
+
+function coerceType(
+  declared: ContentTypeCode,
+  slide: { title: string; bullets: string[] },
+  index: number,
+  warnings: string[],
+): ContentTypeCode {
+  if (fitsType(declared, slide)) return declared;
+
+  const fallback: ContentTypeCode = fitsType('T2', slide) ? 'T2' : 'T5';
+  warnings.push(`第 ${index + 1} 页声明 ${declared}，但内容缺少该类型所需信息，已调整为 ${fallback}`);
+  return fallback;
+}
+
+function toSlide(
+  raw: z.infer<typeof aiSlideSchema>,
+  index: number,
+  warnings: string[],
+): Slide {
+  const title = raw.title.trim();
+  const bullets = raw.bullets.map((bullet) => bullet.trim()).filter(Boolean);
+  const declared = raw.contentType ?? 'T2';
+  const contentType = coerceType(declared, { title, bullets }, index, warnings);
+
+  return {
+    id: newId(),
+    title,
+    bullets,
+    contentType,
+    alternatives: declared === contentType ? [] : [declared],
+    confidence: declared === contentType ? 0.8 : 0.6,
+    evidence: 'AI 生成',
+    density: computeDensity(title, bullets),
+    layout: raw.layout ?? null,
+    edited: false,
+  };
+}
 
 /** 模型常在 JSON 外套一层 ```json 围栏或说明文字，这里取最外层数组/对象 */
 function extractJson(text: string): unknown {
@@ -39,25 +112,45 @@ function extractJson(text: string): unknown {
 export interface GenerateOptions {
   provider: ResolvedProvider;
   outlineText: string;
+  styleId?: string;
   maxSlides?: number;
+  aspect?: string;
+  signal?: AbortSignal;
 }
 
 export interface GenerateResult {
   slides: Slide[];
   model: string;
   provider: string;
+  style: string;
+  warnings: string[];
+}
+
+export type GenerateEvent =
+  | { type: 'slide'; index: number; slide: Slide }
+  | { type: 'warning'; message: string }
+  | { type: 'done'; count: number; model: string; style: string };
+
+function promptFor(options: GenerateOptions, style: SlideStyle) {
+  return buildSlidePrompt({
+    outlineText: options.outlineText,
+    style,
+    maxSlides: options.maxSlides,
+    aspect: options.aspect,
+  });
 }
 
 /**
- * 让模型按大纲产出页面内容，再把模型没给的字段（id、density、confidence 等）补全成 Slide。
+ * 一次性生成：一次模型调用拿完整 JSON 数组。
  */
 export async function generateSlides(options: GenerateOptions): Promise<GenerateResult> {
-  const { provider } = options;
+  const style = resolveStyle(options.styleId);
   const completion = await chatCompletion({
-    provider,
-    messages: buildSlidePrompt(options.outlineText),
-    temperature: 0.3,
+    provider: options.provider,
+    messages: promptFor(options, style),
+    temperature: 0.4,
     maxTokens: 4096,
+    signal: options.signal,
   });
 
   const parsed = aiPayloadSchema.safeParse(extractJson(completion.content));
@@ -74,22 +167,63 @@ export async function generateSlides(options: GenerateOptions): Promise<Generate
     throw new AppError('模型没有返回任何页面', 502, 'AI_OUTPUT_INVALID');
   }
 
-  const slides: Slide[] = items.slice(0, options.maxSlides ?? 40).map((item) => {
-    const title = item.title.trim();
-    const bullets = item.bullets.map((bullet) => bullet.trim()).filter(Boolean);
-    return {
-      id: newId(),
-      title,
-      bullets,
-      contentType: item.contentType ?? 'T2',
-      alternatives: [],
-      confidence: 0.8,
-      evidence: 'AI 生成',
-      density: computeDensity(title, bullets),
-      layout: item.layout ?? null,
-      edited: false,
-    };
-  });
+  const warnings: string[] = [];
+  const limit = options.maxSlides ?? items.length;
+  const slides = items.slice(0, limit).map((item, index) => toSlide(item, index, warnings));
 
-  return { slides, model: completion.model, provider: provider.id };
+  return { slides, model: completion.model, provider: options.provider.id, style: style.id, warnings };
+}
+
+/**
+ * 流式生成：边收边解析，每凑齐一个页面对象就吐一页。
+ */
+export async function* generateSlidesStream(
+  options: GenerateOptions,
+): AsyncGenerator<GenerateEvent> {
+  const style = resolveStyle(options.styleId);
+  const extractor = createObjectStreamExtractor();
+  const warnings: string[] = [];
+  const limit = options.maxSlides ?? style.pageRange[1];
+  let model = options.provider.model;
+  let index = 0;
+
+  for await (const delta of streamChatCompletion({
+    provider: options.provider,
+    messages: promptFor(options, style),
+    temperature: 0.4,
+    maxTokens: 4096,
+    signal: options.signal,
+  })) {
+    if (index >= limit) break;
+
+    for (const rawJson of extractor.push(delta)) {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(rawJson);
+      } catch {
+        warnings.push(`跳过一段无法解析的模型输出：${rawJson.slice(0, 80)}`);
+        continue;
+      }
+
+      const parsedSlide = aiSlideSchema.safeParse(raw);
+      if (!parsedSlide.success) {
+        warnings.push(`跳过一页结构不完整的内容：${rawJson.slice(0, 80)}`);
+        continue;
+      }
+
+      yield { type: 'slide', index, slide: toSlide(parsedSlide.data, index, warnings) };
+      index++;
+      if (index >= limit) break;
+    }
+  }
+
+  for (const message of warnings) {
+    yield { type: 'warning', message };
+  }
+
+  if (index === 0) {
+    throw new AppError('模型没有返回可用页面', 502, 'AI_OUTPUT_INVALID');
+  }
+
+  yield { type: 'done', count: index, model, style: style.id };
 }

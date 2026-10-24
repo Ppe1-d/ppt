@@ -5,9 +5,20 @@ export interface AiSettings {
   models: Record<string, string>;
   /** 密钥按供应商分开存，只在本浏览器 */
   keys: Record<string, string>;
+  /** 内容风格 id，见 STYLE_OPTIONS */
+  style: string;
   /** true 存 localStorage，false 只存 sessionStorage（关标签页即失效） */
   remember: boolean;
 }
+
+export const STYLE_OPTIONS = [
+  { id: 'business', label: '商务汇报', description: '结论先行，数据支撑，适合方案汇报与立项' },
+  { id: 'report', label: '工作总结', description: '进展、数据、问题、下一步，适合周报月报与复盘' },
+  { id: 'academic', label: '学术汇报', description: '研究问题、方法、结果、结论，适合答辩与组会' },
+  { id: 'creative', label: '创意营销', description: '短句、观点、画面感，适合品牌发布与提案' },
+  { id: 'minimal', label: '极简留白', description: '少词、多留白，适合高层简报与快速同步' },
+  { id: 'keynote', label: '发布会', description: '大字、强对比、一句话观点，适合产品发布与演讲' },
+];
 
 export const PROVIDER_FALLBACK = [
   { id: 'deepseek', label: 'DeepSeek', defaultModel: 'deepseek-chat', models: ['deepseek-chat', 'deepseek-reasoner'] },
@@ -20,7 +31,7 @@ export const PROVIDER_FALLBACK = [
 
 const STORAGE_KEY = 'ppt.ai.settings';
 
-const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, remember: false };
+const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, style: 'business', remember: false };
 
 function normalize(raw: unknown): AiSettings {
   const parsed = (raw ?? {}) as Partial<AiSettings>;
@@ -28,6 +39,9 @@ function normalize(raw: unknown): AiSettings {
     provider: typeof parsed.provider === 'string' && parsed.provider ? parsed.provider : DEFAULT_SETTINGS.provider,
     models: { ...(parsed.models ?? {}) },
     keys: { ...(parsed.keys ?? {}) },
+    style: STYLE_OPTIONS.some((option) => option.id === parsed.style)
+      ? (parsed.style as string)
+      : DEFAULT_SETTINGS.style,
     remember: Boolean(parsed.remember),
   };
 }
@@ -61,5 +75,6 @@ export function aiCredentials(settings: AiSettings = loadAiSettings()) {
     provider: settings.provider,
     model: settings.models[settings.provider] || undefined,
     apiKey: settings.keys[settings.provider] || undefined,
+    style: settings.style,
   };
 }

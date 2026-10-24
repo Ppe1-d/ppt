@@ -31,12 +31,32 @@ export interface AiCredential {
   provider?: string;
   model?: string;
   apiKey?: string;
+  style?: string;
 }
 
 export interface AiGenerateResult {
   slides: Slide[];
   model: string;
   provider: string;
+  style: string;
+  warnings: string[];
+}
+
+export interface AiStreamHandlers {
+  onSlide?: (slide: Slide, index: number) => void;
+  onWarning?: (message: string) => void;
+  onDone?: (info: { count: number; model: string; style: string }) => void;
+}
+
+interface AiStreamEvent {
+  type: 'slide' | 'warning' | 'done' | 'error';
+  index?: number;
+  slide?: Slide;
+  message?: string;
+  code?: string;
+  count?: number;
+  model?: string;
+  style?: string;
 }
 
 export const api = {
@@ -53,8 +73,81 @@ export const api = {
 
   ai: {
     listProviders: () => request<AiProviderInfo[]>('/api/ai/providers'),
-    generateSlides: (input: AiCredential & { outlineText: string; maxSlides?: number }, signal?: AbortSignal) =>
+    generateSlides: (input: AiCredential & { outlineText: string; maxSlides?: number; aspect?: string }, signal?: AbortSignal) =>
       request<AiGenerateResult>('/api/ai/generate', { method: 'POST', body: JSON.stringify(input), signal }),
+
+    /** 逐页流式生成：每收到一页调用一次 onSlide */
+    generateSlidesStream: async (
+      input: AiCredential & { outlineText: string; maxSlides?: number; aspect?: string },
+      handlers: AiStreamHandlers,
+      signal?: AbortSignal,
+    ): Promise<void> => {
+      const res = await fetch(`${API_BASE_URL}/api/ai/generate/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+        signal,
+      });
+
+      if (!res.ok || !res.body) {
+        let message = `请求失败 (${res.status})`;
+        try {
+          const body = (await res.json()) as { error?: { message?: string } };
+          if (body?.error?.message) message = body.error.message;
+        } catch {
+          // 响应不是 JSON 时保留状态码提示
+        }
+        throw new Error(message);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let failure: Error | null = null;
+
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          let boundary = buffer.indexOf('\n\n');
+          while (boundary >= 0) {
+            const chunk = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            boundary = buffer.indexOf('\n\n');
+
+            for (const line of chunk.split('\n')) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const payload = trimmed.slice(5).trim();
+              if (!payload) continue;
+
+              const event = JSON.parse(payload) as AiStreamEvent;
+              if (event.type === 'slide' && event.slide) {
+                handlers.onSlide?.(event.slide, event.index ?? 0);
+              } else if (event.type === 'warning' && event.message) {
+                handlers.onWarning?.(event.message);
+              } else if (event.type === 'done') {
+                handlers.onDone?.({
+                  count: event.count ?? 0,
+                  model: event.model ?? '',
+                  style: event.style ?? '',
+                });
+              } else if (event.type === 'error') {
+                throw new Error(event.message || 'AI 生成失败');
+              }
+            }
+          }
+        }
+      } catch (err) {
+        failure = err instanceof Error ? err : new Error(String(err));
+        await reader.cancel().catch(() => undefined);
+      }
+
+      if (failure) throw failure;
+    },
+
     ping: (input: AiCredential) =>
       request<{ content: string; model: string }>('/api/ai/chat', {
         method: 'POST',

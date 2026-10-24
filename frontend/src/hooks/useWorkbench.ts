@@ -17,6 +17,8 @@ interface HistState {
 type HistAction =
   | { type: 'apply'; fn: (s: Slide[]) => Slide[] }
   | { type: 'replace'; slides: Slide[] }
+  | { type: 'streamBegin' }
+  | { type: 'streamSet'; slides: Slide[] }
   | { type: 'undo' }
   | { type: 'redo' };
 
@@ -26,6 +28,11 @@ function histReducer(state: HistState, action: HistAction): HistState {
       return { slides: action.fn(state.slides), past: [...state.past.slice(-29), state.slides], future: [] };
     case 'replace':
       return { slides: action.slides, past: [], future: [] };
+    // 流式生成开始时记一次历史，之后每来一页只覆盖当前内容，避免撤销栈被逐页刷屏
+    case 'streamBegin':
+      return { slides: [], past: [...state.past.slice(-29), state.slides], future: [] };
+    case 'streamSet':
+      return { ...state, slides: action.slides };
     case 'undo': {
       if (state.past.length === 0) return state;
       const prev = state.past[state.past.length - 1];
@@ -348,34 +355,63 @@ export function useWorkbench(paramId: string | null) {
     setGenerating(true);
     setProgress(0);
 
-    let slides: Slide[] | null = null;
+    const collected: Slide[] = [];
+    const warnings: string[] = [];
+    let began = false;
+    let model = '';
     let failure = '';
+
+    const track = (slides: Slide[]) => {
+      if (!began) {
+        dispatch({ type: 'streamBegin' });
+        began = true;
+      }
+      dispatch({ type: 'streamSet', slides });
+    };
+
     try {
-      const aiResult = await api.ai.generateSlides(
-        { ...aiCredentials(), outlineText: latest.current.outlineText },
+      await api.ai.generateSlidesStream(
+        { ...aiCredentials(), outlineText: latest.current.outlineText, aspect },
+        {
+          onSlide: (slide) => {
+            collected.push(slide);
+            track([...collected]);
+            setProgress(collected.length);
+          },
+          onWarning: (message) => warnings.push(message),
+          onDone: (info) => {
+            model = info.model;
+          },
+        },
         abortRef.current.signal,
       );
-      slides = aiResult.slides;
-      toast.success(`AI 生成 ${slides.length} 页（${aiResult.model}）`);
     } catch (err) {
       failure = err instanceof Error ? err.message : String(err);
     }
 
     if (cancelRef.current) {
       setGenerating(false);
-      toast.info('已中断生成，现有页面已保留');
+      toast.info(
+        collected.length > 0
+          ? `已中断，保留已生成的 ${collected.length} 页`
+          : '已中断生成，页面未改动',
+      );
       return;
     }
 
-    if (!slides) {
-      slides = hist.slides;
-      toast.warning(`AI 生成失败，已回退本地规则：${failure}。可在右上角齿轮里检查密钥与模型`);
+    const base = collected.length > 0 ? collected : hist.slides;
+    if (collected.length === 0) {
+      toast.warning(`AI 生成失败，已回退本地规则：${failure}。可在右上角齿轮里检查密钥与风格设置`);
+    } else {
+      toast.success(`AI 生成 ${collected.length} 页（${model}）`);
+    }
+    if (warnings.length > 0) {
+      toast.warning(warnings[0] + (warnings.length > 1 ? ` 等 ${warnings.length} 条调整` : ''));
     }
 
-    setProgress(slides.length);
     let splitCount = 0;
     const result: Slide[] = [];
-    for (const s of slides) {
+    for (const s of base) {
       if (s.bullets.length >= 2 && computeMetrics(s, aspect).overflow) {
         const half = Math.ceil(s.bullets.length / 2);
         const a = { ...s, bullets: s.bullets.slice(0, half) };
@@ -388,7 +424,8 @@ export function useWorkbench(paramId: string | null) {
         result.push(s);
       }
     }
-    edit(() => result);
+    track(result);
+    setProgress(result.length);
     const metrics = result.map((s) => computeMetrics(s, aspect));
     const theme = getTheme(themeId);
     const contrast = Math.round(contrastRatio(theme.colors.text, theme.colors.background) * 10) / 10;
@@ -404,7 +441,7 @@ export function useWorkbench(paramId: string | null) {
     setStatus('generated');
     markDirty();
     setGenerating(false);
-  }, [hist.slides, aspect, themeId, edit, markDirty]);
+  }, [hist.slides, aspect, themeId, markDirty]);
 
   const setExported = useCallback(async () => {
     setStatus('exported');

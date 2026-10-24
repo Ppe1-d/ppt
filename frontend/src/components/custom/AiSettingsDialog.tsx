@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { api, type AiProviderInfo } from '@/lib/api';
-import { PROVIDER_FALLBACK, loadAiSettings, saveAiSettings, type AiSettings } from '@/lib/aiSettings';
+import { PROVIDER_FALLBACK, STYLE_OPTIONS, loadAiSettings, saveAiSettings, type AiSettings } from '@/lib/aiSettings';
 
 interface Props {
   open: boolean;
@@ -117,6 +117,28 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="ai-style">内容风格</Label>
+            <Select
+              value={settings.style}
+              onValueChange={(value) => setSettings((prev) => ({ ...prev, style: value }))}
+            >
+              <SelectTrigger id="ai-style">
+                <SelectValue placeholder="选择风格" />
+              </SelectTrigger>
+              <SelectContent>
+                {STYLE_OPTIONS.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {STYLE_OPTIONS.find((option) => option.id === settings.style)?.description}
+            </p>
           </div>
 
           <div className="space-y-2">

@@ -1,22 +1,48 @@
 import { TYPE_META } from '../../shared/lib/slideRules';
 import type { ChatMessage } from './client';
+import type { SlideStyle } from './styles';
 
-export function buildSlidePrompt(outlineText: string): ChatMessage[] {
+export interface PromptOptions {
+  outlineText: string;
+  style: SlideStyle;
+  maxSlides?: number;
+  aspect?: string;
+}
+
+export function buildSlidePrompt({ outlineText, style, maxSlides, aspect }: PromptOptions): ChatMessage[] {
   const typeList = Object.entries(TYPE_META)
     .map(([code, meta]) => `${code}=${meta.name}`)
     .join('、');
 
+  const [minPages, maxPages] = style.pageRange;
+  const pageCap = Math.min(maxSlides ?? maxPages, maxPages);
+  const [minBullets, maxBullets] = style.bulletRange;
+
   const system = `你是演示文稿内容策划，负责把用户的大纲整理成可直接排版的页面内容。
 
-只输出一个 JSON 数组，不要解释文字，不要 markdown 代码块，不要前后缀。数组每个元素形如：
-{"title":"页面标题","bullets":["要点一","要点二"],"contentType":"T2"}
+输出格式（严格遵守）：
+- 只输出一个 JSON 数组，第一个字符是 "["，最后一个字符是 "]"；不要解释文字，不要 markdown 代码块
+- 数组每个元素的字段固定为三个：{"title":"页面标题","bullets":["要点一","要点二"],"contentType":"T2"}
+- 按页面顺序逐个输出，一个页面对象写完整后再写下一个，页面对象内部不要插入注释
 
-要求：
-- contentType 只能取：${typeList}
-- 每页 bullets 2-6 条，每条不超过 40 字，写成名词短语或完整短句，不要堆标点
-- 第一页用 T1（封面/章节），最后一页用 T8（总结/行动项），中间按内容性质选 T2/T3/T4/T5/T6/T7/T9
-- 页数控制在 4 到 16 之间，页面之间不要重复内容
-- 保留大纲里的具体数字、专有名词，不要编造未出现的统计口径
+contentType 取值：${typeList}
+
+本次风格：${style.label} —— ${style.description}
+- 语气：${style.tone}
+- 结构：${style.structure}
+- 页数：${minPages} 到 ${pageCap} 页
+- 每页要点：${minBullets} 到 ${maxBullets} 条，每条不超过 ${style.bulletMaxChars} 字
+- 优先类型：${style.preferTypes.join('、')}；尽量避免：${style.avoidTypes.join('、')}
+${aspect ? `- 版式比例：${aspect}\n` : ''}
+类型与内容必须匹配，不匹配请改用 T2：
+- T3 数据对比、T9 图表趋势、T6 表格：页面里必须有具体数字
+- T4 流程/时间线：必须是步骤或按时间推进
+- T7 引用/金句：只用于一句话观点，要点不超过 2 条
+- T1 封面/章节：要点不超过 3 条
+
+其他要求：
+- 保留大纲中的数字与专有名词，不要编造未出现的统计口径
+- 页面之间不要重复内容
 - 输出语言与大纲一致`;
 
   return [

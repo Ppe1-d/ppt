@@ -1,0 +1,141 @@
+// 本地假 OpenAI 兼容服务：覆盖 chat / 流式 chat / generate / 流式 generate
+// 由 scripts/verify-ai/verify.sh 启动，端口 18080
+const http = require('http');
+
+const PLAN_SLIDES = [
+  { title: '市场背景', bullets: ['规模从 80 亿增长到 120 亿', 'CAGR 保持 25% 以上'], contentType: 'T2' },
+  { title: '核心痛点', bullets: ['选模板耗时过长', '逐页调版效率低', '风格不统一'], contentType: 'T5' },
+  { title: '下一步', bullets: ['一键生成专业设计稿', '导出 pptx 后微调'], contentType: 'T8' },
+];
+
+const DENSE_SLIDES = [
+  {
+    title: '密集内容页',
+    bullets: [
+      '2025 年第一季度营收达到 12.4 亿元，同比增长 38.2%',
+      '企业客户数量从 1200 家增长至 2150 家，净增 950 家',
+      '平均客单价提升 15.7%，达到每客户每年 57.6 万元',
+      '续费率维持在 92.3% 的高位，高于行业平均的 78%',
+      '海外市场收入占比从 8% 提升到 21%，覆盖 14 个国家',
+      '研发投入占营收比例稳定在 24% 左右，累计申请专利 316 项',
+    ],
+    contentType: 'T6',
+  },
+];
+
+function sse(res, payload) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+async function sendJsonArrayAsStream(res, slides, chunkSize = 17) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+  const text = JSON.stringify(slides);
+  for (let i = 0; i < text.length; i += chunkSize) {
+    sse(res, { choices: [{ delta: { content: text.slice(i, i + chunkSize) } }] });
+    await new Promise((r) => setTimeout(r, 8));
+  }
+  res.write('data: [DONE]\n\n');
+  res.end();
+}
+
+const server = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', async () => {
+    const url = req.url || '';
+    if (!url.endsWith('/chat/completions')) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: { message: 'not found: ' + url } }));
+    }
+    const auth = req.headers.authorization;
+    if (auth && auth !== 'Bearer test-key') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: { message: 'bad key: ' + auth } }));
+    }
+
+    const payload = JSON.parse(body || '{}');
+    const messages = payload.messages || [];
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join(' ');
+    const user = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' ');
+    const isGenerate = system.includes('演示文稿内容策划');
+    const styleMatch = system.match(/本次风格：([^—-]+?)\s*——/);
+    const styleLabel = styleMatch ? styleMatch[1].trim() : '(none)';
+
+    console.log(
+      'REQ model=%s stream=%s auth=%s generate=%s style=%s len=%d',
+      payload.model,
+      payload.stream,
+      auth || '(none)',
+      isGenerate,
+      styleLabel,
+      user.length,
+    );
+
+    if (!isGenerate) {
+      if (payload.stream) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        ['流式', '响应', '成功'].forEach((p) =>
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`),
+        );
+        res.write('data: [DONE]\n\n');
+        return res.end();
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          id: 'chatcmpl-fake',
+          model: payload.model,
+          choices: [{ index: 0, message: { role: 'assistant', content: '收到：' + user }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 },
+        }),
+      );
+    }
+
+    let slides = PLAN_SLIDES;
+    if (user.includes('DENSE')) slides = DENSE_SLIDES;
+    else if (user.includes('TYPEMISMATCH'))
+      slides = [{ title: '数据对比页', bullets: ['增长很快', '市场广阔'], contentType: 'T3' }];
+    else if (user.includes('T7LONG'))
+      slides = [
+        {
+          title: '金句页',
+          bullets: [
+            '这是一句相当长的所谓金句，长度明显超过四十个字，用来测试判据是否生效，应该被降级处理',
+            '第二句同样不短，继续拉长整体字数以便越界',
+          ],
+          contentType: 'T7',
+        },
+      ];
+    else if (user.includes('STRESS'))
+      slides = [{ title: '含有}和]的标题', bullets: ['值里带 {"a":1} 和 [x] 的花括号'], contentType: 'T2' }];
+    else if (user.includes('STYLEECHO')) slides = [{ title: styleLabel, bullets: ['回声测试'], contentType: 'T2' }];
+
+    if (payload.stream) {
+      if (user.includes('BADJSON')) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        sse(res, { choices: [{ delta: { content: '这不是 JSON' } }] });
+        res.write('data: [DONE]\n\n');
+        return res.end();
+      }
+      return sendJsonArrayAsStream(res, slides);
+    }
+
+    let content = JSON.stringify(slides);
+    if (user.includes('FENCE')) content = '```json\n' + content + '\n```';
+    if (user.includes('BADJSON')) content = '这不是 JSON，模型跑题了';
+    if (user.includes('EMPTYSLIDES')) content = '[]';
+    if (user.includes('WRONGTYPE')) content = JSON.stringify([{ title: 'x', bullets: ['y'], contentType: 'T99' }]);
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        id: 'chatcmpl-fake',
+        model: payload.model,
+        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 },
+      }),
+    );
+  });
+});
+
+server.listen(18080, '127.0.0.1', () => console.log('fake provider on 18080'));

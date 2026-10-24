@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { LAYOUT_IDS, LAYOUT_META, resolveLayout } from '@shared/lib/slideRules';
 import { recommendThemes, themeContrast, type ThemeScene } from '@shared/lib/themes';
 import type { LayoutId } from '@shared/types/api';
@@ -51,6 +61,7 @@ function LayoutThumb({ layout }: { layout: LayoutId }) {
 export default function ThemePanel({ wb }: { wb: Workbench }) {
   const [batch, setBatch] = useState(0);
   const [scene, setScene] = useState<ThemeScene | 'all'>('all');
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const themes = useMemo(() => recommendThemes(wb.slides, batch, scene), [wb.slides, batch, scene]);
   const slide = wb.slides[Math.min(wb.current, wb.slides.length - 1)];
   const activeLayout = slide ? resolveLayout(slide) : null;
@@ -184,13 +195,16 @@ export default function ThemePanel({ wb }: { wb: Workbench }) {
       <div className="bg-[var(--sp-bg)] p-4">
         {wb.generating ? (
           <div className="flex items-center justify-between text-xs text-[var(--sp-muted)]">
-            <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />AI 正在生成设计稿…</span>
+            <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />AI 生成中，已出 {wb.progress} 页</span>
             <button type="button" onClick={wb.cancelGenerate} className="cursor-pointer font-medium text-[var(--sp-error)] hover:underline">中断</button>
           </div>
         ) : (
           <button
             type="button"
-            onClick={wb.generate}
+            onClick={() => {
+              if (wb.status === 'generated') setConfirmOpen(true);
+              else void wb.generate();
+            }}
             disabled={wb.slides.length === 0}
             className="min-h-11 w-full cursor-pointer rounded-md bg-[var(--sp-primary)] py-3 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
           >
@@ -198,6 +212,28 @@ export default function ThemePanel({ wb }: { wb: Workbench }) {
           </button>
         )}
       </div>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>重新生成会覆盖当前 {wb.slides.length} 页</AlertDialogTitle>
+            <AlertDialogDescription>
+              已手动编辑过的页面也会被替换。生成完成后仍可用撤销恢复上一步。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmOpen(false);
+                void wb.generate();
+              }}
+            >
+              继续生成
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

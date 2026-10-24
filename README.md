@@ -73,25 +73,50 @@ curl -X POST http://localhost:3000/api/ai/chat \
 
 ### `POST /api/ai/generate`
 
-大纲转页面内容。prompt、输出 JSON 校验、字段补全都在服务端（`backend/ai/generate.ts`、`backend/ai/prompt.ts`）。
+大纲转页面内容。prompt、输出 JSON 校验、字段补全、类型校正都在服务端（`backend/ai/generate.ts`、`backend/ai/prompt.ts`、`backend/ai/styles.ts`）。
 
 ```bash
 curl -X POST http://localhost:3000/api/ai/generate \
   -H 'Content-Type: application/json' \
-  -d '{"provider":"deepseek","apiKey":"sk-xxx","outlineText":"一、市场背景\n1. 行业增长"}'
+  -d '{"provider":"deepseek","apiKey":"sk-xxx","style":"business","outlineText":"一、市场背景\n1. 行业增长"}'
 ```
 
-请求体：`outlineText`（必填）、`provider`、`model`、`apiKey`、`maxSlides`（默认 40，上限 60）。密钥传法同上。
+请求体：`outlineText`（必填）、`provider`、`model`、`apiKey`、`style`、`maxSlides`（上限 60）、`aspect`。密钥传法同上。
 
-返回 `{ success, data: { slides, model, provider } }`，`slides` 是完整的 `Slide[]`：模型只需给出 `title` / `bullets` / `contentType` / `layout`，`id`、`density`、`confidence`、`evidence`、`alternatives`、`edited` 由服务端补全（`density` 用 `shared/lib/slideRules.ts` 的 `computeDensity` 计算）。
+返回 `{ success, data: { slides, model, provider, style, warnings } }`。模型只需给出 `title` / `bullets` / `contentType` / `layout`，`id`、`density`、`confidence`、`evidence`、`alternatives`、`edited` 由服务端补全；`density` 用 `computeDensity` 计算。
 
-失败时返回 5xx 且 `error.code` 为 `AI_OUTPUT_INVALID`（模型输出不合规）或 `AI_UPSTREAM_ERROR`（上游调用失败）。前端收到后自动回退本地规则并在提示里说明原因。
+**类型校正**：模型声明的 `contentType` 必须有内容支撑，否则降级为 `T2` 并把原类型记进 `alternatives`、写一条 `warnings`。判据在 `backend/ai/generate.ts` 的 `fitsType`：`T3`/`T9`/`T6` 需含数字，`T4` 需流程词，`T7` 需 ≤2 条且总计 ≤40 字，`T1` 需 ≤3 条。
+
+失败时返回 5xx，`error.code` 为 `AI_OUTPUT_INVALID` 或 `AI_UPSTREAM_ERROR`。
+
+### `POST /api/ai/generate/stream`
+
+同样的入参，逐页返回 SSE：`{"type":"slide","index":0,"slide":{...}}`、`{"type":"warning","message":"..."}`、`{"type":"done","count":N,"model":"...","style":"..."}`，失败时 `{"type":"error","code":"...","message":"..."}`。
+
+服务端用 `backend/ai/jsonStream.ts` 做增量解析：模型边写，服务端边按花括号配对切出完整页面对象，凑齐一页发一页，不依赖整段 JSON 结束。因此页面在浏览器里是陆续出现的。
+
+### 内容风格
+
+6 种预设，定义在 `backend/ai/styles.ts`，前端在设置弹窗里选：
+
+| id | 名称 | 页数 | 每页要点 | 默认主题 | 适用 |
+| --- | --- | --- | --- | --- | --- |
+| `business` | 商务汇报 | 10-14 | 3-5 条 / ≤24 字 | 商务流光 | 方案汇报、立项 |
+| `report` | 工作总结 | 10-14 | 3-5 条 / ≤26 字 | 黑白极简 | 周报月报、复盘 |
+| `academic` | 学术汇报 | 8-12 | 2-4 条 / ≤30 字 | 学术青翺 | 答辩、组会 |
+| `creative` | 创意营销 | 6-10 | 1-3 条 / ≤16 字 | 创意极简 | 品牌发布、提案 |
+| `minimal` | 极简留白 | 8-12 | 2-3 条 / ≤14 字 | 黑白极简 | 高层简报 |
+| `keynote` | 发布会 | 6-9 | 1-3 条 / ≤18 字 | 深空科技 | 产品发布、演讲 |
+
+风格同时约束语气与结构（例如 `business` 要求结论先行、`academic` 要求区分事实与推论）。风格的 `defaultThemeId` 只是建议，不会自动切换用户已选的主题。
 
 ### 前端
 
-导航栏右上角齿轮打开「AI 生成设置」：选供应商、填模型（留空用默认）、填密钥（可选显示）、决定是否「记住密钥」，「测试连接」会发一句最小请求验证。
+导航栏右上角齿轮打开「AI 生成设置」：选供应商、选内容风格、填模型（留空用默认）、填密钥（可选显示）、决定是否「记住密钥」，「测试连接」会发一句最小请求验证。
 
-密钥按供应商分开存放，勾选「记住密钥」才写入 `localStorage`（`ppt.ai.settings`），否则只在 `sessionStorage`，关闭标签页即失效。页面「生成完整设计稿」按钮现在会调用 `/api/ai/generate`；失败时回退本地规则，不影响已有页面。
+密钥按供应商分开存放，勾选「记住密钥」才写入 `localStorage`（`ppt.ai.settings`），否则只在 `sessionStorage`，关闭标签页即失效。
+
+「生成完整设计稿」调用 `/api/ai/generate/stream`，页面逐页出现；中断按钮会 abort 请求并保留已生成的页面。已生成过一次后再点，会先弹确认框再覆盖。AI 失败时回退本地规则，页面不变。
 
 ## 启动
 
@@ -120,5 +145,11 @@ npm run dev        # vite
 
 ## 状态说明
 
-前端「生成」目前是本地规则（拆分溢出页面、计算密度与对比度），**尚未调用 `/api/ai`**；AI 接入是下一步。
+AI 生成已接通：内容来自 `/api/ai/generate/stream`，生成后仍跑一遍本地规则（溢出页拆分、密度重算、对比度检查），失败时整体回退本地规则。
+
+已验证：后端接口用本地假供应商跑了 50 项断言（`/chat`、流式、`/generate`、类型校正、增量解析）；前端 `tsc --noEmit` 与 `vite build` 通过。
+
+回归方式：`bash scripts/verify-ai/verify.sh`（起一个本地假 OpenAI 兼容服务，不花钱，不需要真实密钥）。
+
+未验证：浏览器里的真实交互没有自动化测试；真实平台 API 未用真密钥跑过，各供应商 `baseURL` 与模型名需首次使用时核对；`npm run typecheck` 在 `backend/routes/projects.ts` 仍有 2 个既有的 zod 类型推断错误（与 AI 无关）。
 
