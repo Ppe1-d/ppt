@@ -170,6 +170,7 @@ function collectVarietyWarnings(slides: Slide[]): string[] {
 export interface GenerateOptions {
   provider: ResolvedProvider;
   outlineText: string;
+  references?: string;
   styleId?: string;
   maxSlides?: number;
   aspect?: string;
@@ -193,6 +194,7 @@ export type GenerateEvent =
 function promptFor(options: GenerateOptions, style: SlideStyle) {
   return buildSlidePrompt({
     outlineText: options.outlineText,
+    references: options.references,
     style,
     maxSlides: options.maxSlides,
     aspect: options.aspect,

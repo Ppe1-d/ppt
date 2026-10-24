@@ -68,6 +68,20 @@ export default function OutlinePanel({ wb }: { wb: Workbench }) {
           />
           <div className="pointer-events-none absolute bottom-2 right-3 text-[10px] text-[var(--sp-muted)]">{chars.toLocaleString()} 字</div>
         </div>
+        <div className="space-y-1">
+          <label htmlFor="refs-input" className="text-xs font-medium text-[var(--sp-muted)]">
+            参考资料（可选）
+          </label>
+          <Textarea
+            id="refs-input"
+            name="refs-input"
+            rows={3}
+            value={wb.references}
+            onChange={(e) => wb.changeReferences(e.target.value)}
+            placeholder="粘贴关键数据、案例或链接摘要；生成时优先采用这里的数字与说法"
+            className="resize-none bg-[var(--sp-bg)] text-xs"
+          />
+        </div>
         <input ref={fileRef} type="file" accept=".txt,.md" className="hidden" onChange={onFile} />
         <div className="flex gap-2">
           <button

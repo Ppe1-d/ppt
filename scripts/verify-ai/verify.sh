@@ -56,6 +56,7 @@ js '{"provider":"deepseek","apiKey":"test-key","forceVision":true,"slides":[{"id
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"DIVERSE 版式"}' g_diverse.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"CARDS 卡片"}' g_cards.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"EMPHASIS 层级"}' g_emph.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","references":"2025 年营收 12.4 亿元"}' g_ref.json
 
 node "$SCRIPT_DIR/fake-provider.js" > fake.log 2>&1 &
 FAKE=$!
@@ -244,6 +245,8 @@ curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-
 check 'emphasis 透传' "$(jget 'data.slides.0.emphasis' < r_emph.json)" '["key","muted","normal"]'
 curl -s -X POST "$B/api/ai/refine" -H 'Content-Type: application/json' --data-binary @r_force.json > r_force_out.json
 check '强制视觉覆盖生效' "$(jget 'data.skipped' < r_force_out.json)" 'false'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_ref.json > r_ref.json
+check '参考资料进入 prompt' "$(jget 'data.slides.0.title' < r_ref.json)" '含参考资料'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

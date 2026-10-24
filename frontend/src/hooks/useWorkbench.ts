@@ -67,6 +67,7 @@ export function useWorkbench(paramId: string | null) {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [name, setName] = useState(DEFAULT_NAME);
   const [outlineText, setOutlineText] = useState('');
+  const [references, setReferences] = useState('');
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
   const [aspect, setAspect] = useState<AspectRatio>('16:9');
   const [status, setStatus] = useState<ProjectStatus>('draft');
@@ -325,6 +326,8 @@ export function useWorkbench(paramId: string | null) {
     markDirty();
   }, [markDirty]);
 
+  const changeReferences = useCallback((next: string) => setReferences(next), []);
+
   const changeOutline = useCallback(
     (v: string) => {
       setOutlineText(v);
@@ -373,7 +376,7 @@ export function useWorkbench(paramId: string | null) {
 
     try {
       await api.ai.generateSlidesStream(
-        { ...aiCredentials(), outlineText: latest.current.outlineText, aspect },
+        { ...aiCredentials(), outlineText: latest.current.outlineText, references, aspect },
         {
           onSlide: (slide) => {
             collected.push(slide);
@@ -476,7 +479,7 @@ export function useWorkbench(paramId: string | null) {
     setStatus('generated');
     markDirty();
     setGenerating(false);
-  }, [hist.slides, aspect, themeId, markDirty]);
+  }, [hist.slides, aspect, themeId, markDirty, references]);
 
   const setExported = useCallback(async () => {
     setStatus('exported');
@@ -499,6 +502,7 @@ export function useWorkbench(paramId: string | null) {
     projectId,
     name,
     outlineText,
+    references,
     themeId,
     aspect,
     status,
@@ -514,6 +518,7 @@ export function useWorkbench(paramId: string | null) {
     setReport,
     setCurrent,
     changeOutline,
+    changeReferences,
     rename,
     parse,
     patchSlide,

@@ -96,12 +96,12 @@ export const api = {
 
   ai: {
     listProviders: () => request<AiProviderInfo[]>('/api/ai/providers'),
-    generateSlides: (input: AiCredential & { outlineText: string; maxSlides?: number; aspect?: string }, signal?: AbortSignal) =>
+    generateSlides: (input: AiCredential & { outlineText: string; references?: string; maxSlides?: number; aspect?: string }, signal?: AbortSignal) =>
       request<AiGenerateResult>('/api/ai/generate', { method: 'POST', body: JSON.stringify(input), signal }),
 
     /** 逐页流式生成：每收到一页调用一次 onSlide */
     generateSlidesStream: async (
-      input: AiCredential & { outlineText: string; maxSlides?: number; aspect?: string },
+      input: AiCredential & { outlineText: string; references?: string; maxSlides?: number; aspect?: string },
       handlers: AiStreamHandlers,
       signal?: AbortSignal,
     ): Promise<void> => {

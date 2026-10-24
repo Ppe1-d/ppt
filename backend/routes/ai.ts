@@ -52,6 +52,8 @@ router.post('/models', async (req: Request, res: Response, next: NextFunction) =
 
 const generateSchema = z.object({
   outlineText: z.string().min(1).max(100000),
+  /** 用户手填的参考资料，拼进 prompt */
+  references: z.string().max(6000).optional(),
   provider: z.string().max(64).optional(),
   model: z.string().max(128).optional(),
   apiKey: z.string().max(512).optional(),
@@ -76,6 +78,7 @@ router.post('/generate', async (req: Request, res: Response, next: NextFunction)
     const result = await generateSlides({
       provider,
       outlineText: input.outlineText,
+      references: input.references,
       styleId: input.style,
       maxSlides: input.maxSlides,
       aspect: input.aspect,
@@ -123,6 +126,7 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
     for await (const event of generateSlidesStream({
       provider,
       outlineText: input.outlineText,
+      references: input.references,
       styleId: input.style,
       maxSlides: input.maxSlides,
       aspect: input.aspect,

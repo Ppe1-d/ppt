@@ -149,6 +149,14 @@ const server = http.createServer((req, res) => {
         contentType: 'T2',
         layout: 'list',
       }));
+    else if (user.includes('REFTEST'))
+      slides = [
+        {
+          title: user.includes('参考资料') ? '含参考资料' : '缺参考资料',
+          bullets: ['检查参考资料是否拼进 prompt'],
+          contentType: 'T2',
+        },
+      ];
     else if (user.includes('DIVERSE'))
       slides = Array.from({ length: 6 }, (_, i) => ({
         title: `并列要点 ${i + 1}`,

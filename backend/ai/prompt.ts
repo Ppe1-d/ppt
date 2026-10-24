@@ -5,12 +5,14 @@ import type { SlideStyle } from '../../shared/lib/styles';
 
 export interface PromptOptions {
   outlineText: string;
+  /** 用户手填的参考资料：数据、案例、链接摘要等 */
+  references?: string;
   style: SlideStyle;
   maxSlides?: number;
   aspect?: string;
 }
 
-export function buildSlidePrompt({ outlineText, style, maxSlides, aspect }: PromptOptions): ChatMessage[] {
+export function buildSlidePrompt({ outlineText, style, maxSlides, aspect, references }: PromptOptions): ChatMessage[] {
   const typeList = Object.entries(TYPE_META)
     .map(([code, meta]) => `${code}=${meta.name}`)
     .join('、');
@@ -53,13 +55,18 @@ ${aspect ? `- 版式比例：${aspect}\n` : ''}
 - T1 封面/章节：要点不超过 3 条，只用于开篇或章节分隔
 
 其他要求：
+- 若提供了参考资料，其中的数字、名称、口径优先于你自己的判断；没写进资料的数字不要编
 - 同一页要点要有字号层级：至少标 1 条 key 或 muted，不要整页同一字号
 - 保留大纲中的数字与专有名词，不要编造未出现的统计口径
 - 页面之间不要重复内容
 - 输出语言与大纲一致`;
 
+  const referenceBlock = references?.trim()
+    ? `\n\n参考资料（优先采用其中的数字与说法，不要编造未出现的口径）：\n${references.trim().slice(0, 6000)}`
+    : '';
+
   return [
     { role: 'system', content: system },
-    { role: 'user', content: `大纲：\n${outlineText}` },
+    { role: 'user', content: `大纲：\n${outlineText}${referenceBlock}` },
   ];
 }
