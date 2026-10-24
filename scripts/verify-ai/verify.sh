@@ -64,6 +64,10 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","r
 js '{"provider":"tavily","apiKey":"test-key","query":"市场规模","count":2}' s_ok.json
 js '{"provider":"tavily","query":"市场规模"}' s_nokey.json
 js '{"name":"测试项目","outlineText":"一、背景 1. 一条要点","slides":[],"themeId":"business-flow","aspect":"16:9","status":"draft"}' p_project.json
+js '{"email":"teacher@example.com","password":"passw0rd123"}' p_reg1.json
+js '{"email":"student@example.com","password":"passw0rd456"}' p_reg2.json
+js '{"email":"teacher@example.com","password":"wrongpass123"}' p_badlogin.json
+js '{"id":"campus-blue","name":"校园蓝","scene":"business","reason":"课程答辩","keywords":["课程"],"dataFriendly":true,"colors":{"primary":"#2563EB","secondary":"#1E293B","accent":"#7C3AED","background":"#F8FAFC","surface":"#FFFFFF","text":"#0F172A","textMuted":"#475569"},"fonts":{"title":"Microsoft YaHei","body":"Microsoft YaHei","stack":"\"Microsoft YaHei\", sans-serif"}}' p_theme.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","search":{"provider":"tavily","apiKey":"test-key"}}' g_search.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"一、背景","search":{"provider":"tavily"}}' g_search_nokey.json
 
@@ -272,15 +276,41 @@ check '返回来源列表' "$(node -e "const j=require('./r_gsearch.json');conso
 curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_search_nokey.json > r_gsnk.json
 check '检索失败不阻断生成' "$(node -e "const j=require('./r_gsnk.json');console.log(j.success===true&&j.data.slides.length>0)")" 'true'
 
-echo '=== 16. 本地文件存储（无数据库）==='
-created=$(curl -s -X POST "$B/api/projects" -H 'Content-Type: application/json' --data-binary @p_project.json)
+echo '=== 16. 账号与项目隔离 ==='
+reg1=$(curl -s -X POST "$B/api/auth/register" -H 'Content-Type: application/json' --data-binary @p_reg1.json)
+t1=$(echo "$reg1" | jget 'data.token')
+check '注册首个用户为 admin' "$(echo "$reg1" | jget 'data.user.role')" 'admin'
+reg2=$(curl -s -X POST "$B/api/auth/register" -H 'Content-Type: application/json' --data-binary @p_reg2.json)
+t2=$(echo "$reg2" | jget 'data.token')
+check '第二个用户为 user' "$(echo "$reg2" | jget 'data.user.role')" 'user'
+check 'me 返回邮箱' "$(curl -s "$B/api/auth/me" -H "Authorization: Bearer $t1" | jget 'data.user.email')" 'teacher@example.com'
+code=$(curl -s -o /tmp/r_badlogin.json -w '%{http_code}' -X POST "$B/api/auth/login" -H 'Content-Type: application/json' --data-binary @p_badlogin.json)
+check '错误密码 401' "$code" '401'
+code=$(curl -s -o /dev/null -w '%{http_code}' "$B/api/projects")
+check '未登录访问项目 401' "$code" '401'
+created=$(curl -s -X POST "$B/api/projects" -H 'Content-Type: application/json' -H "Authorization: Bearer $t1" --data-binary @p_project.json)
 pid=$(echo "$created" | jget 'data.id')
 check '创建项目返回 id' "$(echo "$created" | jget 'data.name')" '测试项目'
-check '项目列表非空' "$(curl -s "$B/api/projects" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(Array.isArray(j.data)&&j.data.length>=1)})")" 'true'
-check '按 id 读取' "$(curl -s "$B/api/projects/$pid" | jget 'data.id')" "$pid"
-check '标记导出累加' "$(curl -s -X POST "$B/api/projects/$pid/exported" | jget 'data.exportCount')" '1'
-check '删除项目' "$(curl -s -X DELETE "$B/api/projects/$pid" | jget 'data.id')" "$pid"
+check '项目列表非空' "$(curl -s "$B/api/projects" -H "Authorization: Bearer $t1" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(Array.isArray(j.data)&&j.data.length>=1)})")" 'true'
+check '按 id 读取' "$(curl -s "$B/api/projects/$pid" -H "Authorization: Bearer $t1" | jget 'data.id')" "$pid"
+check '他人看不到该项目' "$(curl -s "$B/api/projects" -H "Authorization: Bearer $t2" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);console.log(!j.data.some(p=>p.name==='测试项目'))})")" 'true'
+check '标记导出累加' "$(curl -s -X POST "$B/api/projects/$pid/exported" -H "Authorization: Bearer $t1" | jget 'data.exportCount')" '1'
+check '删除项目' "$(curl -s -X DELETE "$B/api/projects/$pid" -H "Authorization: Bearer $t1" | jget 'data.id')" "$pid"
 check '数据文件已写入' "$(node -e "console.log(require('fs').existsSync(process.env.DATA_DIR + '/projects.json'))")" 'true'
+
+echo '=== 17. 主题模板库 ==='
+check '普通用户看不到模板前为空' "$(curl -s "$B/api/templates/themes" -H "Authorization: Bearer $t2" | jget 'data.length')" '0'
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$B/api/templates/themes" -H 'Content-Type: application/json' -H "Authorization: Bearer $t2" --data-binary @p_theme.json)
+check '普通用户上传模板 403' "$code" '403'
+code=$(curl -s -o /tmp/r_tpl.json -w '%{http_code}' -X POST "$B/api/templates/themes" -H 'Content-Type: application/json' -H "Authorization: Bearer $t1" --data-binary @p_theme.json)
+check '管理员上传模板 201' "$code" '201'
+check '模板 id' "$(cat /tmp/r_tpl.json | jget 'data.theme.id')" 'campus-blue'
+check '普通用户能看到启用模板' "$(curl -s "$B/api/templates/themes" -H "Authorization: Bearer $t2" | jget 'data.length')" '1'
+curl -s -X PATCH "$B/api/templates/themes/campus-blue" -H 'Content-Type: application/json' -H "Authorization: Bearer $t1" -d '{"enabled":false}' > /dev/null
+check '停用后普通用户看不到' "$(curl -s "$B/api/templates/themes" -H "Authorization: Bearer $t2" | jget 'data.length')" '0'
+check '管理员仍能看到' "$(curl -s "$B/api/templates/themes" -H "Authorization: Bearer $t1" | jget 'data.length')" '1'
+code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$B/api/templates/themes/campus-blue" -H "Authorization: Bearer $t1")
+check '删除模板 200' "$code" '200'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

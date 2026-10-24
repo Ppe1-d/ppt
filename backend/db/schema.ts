@@ -3,6 +3,7 @@ import type { Slide } from '../../shared/types/api';
 
 export const projects = pgTable('projects', {
   id: text('id').primaryKey(),
+  userId: text('user_id').notNull().default(''),
   name: text('name').notNull(),
   outlineText: text('outline_text').notNull().default(''),
   slides: jsonb('slides').$type<Slide[]>().notNull().default([]),

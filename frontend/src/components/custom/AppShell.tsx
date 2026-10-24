@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Settings } from 'lucide-react';
 import { Toaster } from '@/components/ui/sonner';
 import AiSettingsDialog from '@/components/custom/AiSettingsDialog';
+import { useAuth } from '@/contexts/AuthContext';
 
 const VARS = {
   '--sp-primary': '#0A5CFF',
@@ -43,6 +44,7 @@ function UnbuiltLink({ label, text }: { label: string; text: string }) {
 
 export default function AppShell({ actions, footer, children }: Props) {
   const { pathname } = useLocation();
+  const { user, logout } = useAuth();
   const [aiOpen, setAiOpen] = useState(false);
   return (
     <div className="flex h-dvh flex-col" style={VARS}>
@@ -60,7 +62,11 @@ export default function AppShell({ actions, footer, children }: Props) {
                 我的项目
               </Link>
               <UnbuiltLink label="品牌包" text="品牌包功能即将上线" />
-              <UnbuiltLink label="模板库" text="模板库功能即将上线" />
+              {user?.role === 'admin' && (
+                <Link to="/admin/templates" className={`transition-colors hover:text-[var(--sp-primary)] ${pathname === '/admin/templates' ? 'text-[var(--sp-primary)]' : ''}`}>
+                  模板管理
+                </Link>
+              )}
             </div>
             <div className="hidden h-6 w-px bg-[var(--sp-border)] sm:block" />
             <button
@@ -73,7 +79,12 @@ export default function AppShell({ actions, footer, children }: Props) {
               <Settings className="h-4 w-4" />
             </button>
             {actions}
-            <div className="hidden h-8 w-8 items-center justify-center rounded-full border border-[var(--sp-accent)]/30 bg-[var(--sp-accent)]/20 text-xs font-bold text-[var(--sp-accent)] sm:flex">SL</div>
+            {user && (
+              <div className="flex items-center gap-2">
+                <span className="hidden max-w-[140px] truncate text-xs text-[var(--sp-muted)] sm:inline" title={user.email}>{user.email}</span>
+                <button type="button" onClick={logout} className="cursor-pointer text-xs text-[var(--sp-error)] hover:underline">退出</button>
+              </div>
+            )}
           </div>
         </div>
       </nav>

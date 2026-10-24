@@ -1,6 +1,6 @@
 # 智能PPT设计助手
 
-AI 演示文稿（PPT）生成应用，全栈 TypeScript。当前版本 **1.2.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+AI 演示文稿（PPT）生成应用，全栈 TypeScript。当前版本 **1.4.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 目录结构
 
@@ -253,9 +253,25 @@ npm run dev        # vite
 
 其他脚本（根目录）：`npm run build`、`npm run typecheck`、`npm run lint`、`npm run db:push`（drizzle-kit push）。
 
+### 账号与权限
+
+- 注册/登录走 `bcrypt` 哈希 + JWT（默认 7 天）。**第一个注册的账号自动成为管理员**，之后注册的都是普通用户。
+- 账号存 `backend/data/users.json`，与项目数据同一套本地文件机制。
+- 项目按账号隔离：`GET/POST/PUT/DELETE /api/projects*` 全部需要 `Authorization: Bearer <token>`，只能访问自己的项目。
+- 权限：普通用户可登录、管理自己的项目、使用模板；管理员额外可进入 `/admin/templates` 上传主题模板。
+- `JWT_SECRET` 不设时开发环境用内置值，生产环境缺失会直接报错。
+
+### 主题模板管理（管理员）
+
+`#/admin/templates` 提供图形化界面：填模板 id、名称、场景、7 个色槽、说明，提交后写入 `backend/data/themes.json`；列表支持启用/停用/删除。
+
+- 用户端登录时会拉取 `GET /api/templates/themes`，只拿启用中的模板，注册进主题库后出现在主题面板。
+- 停用的模板对普通用户不可见，管理员仍能看到并重新启用。
+- 只支持**主题模板**（配色 + 字体）。版式模板必须配渲染代码，不接受上传。
+
 ### 数据存储
 
-默认**不需要数据库**：项目写到 `backend/data/projects.json`（已加入 `.gitignore`），写入用「临时文件 + rename」保证原子性，并用串行队列避免并发覆盖。
+默认**不需要数据库**：项目写到 `backend/data/projects.json`（账号 `users.json`、模板 `themes.json` 同目录）（已加入 `.gitignore`），写入用「临时文件 + rename」保证原子性，并用串行队列避免并发覆盖。
 
 设置 `DATABASE_URL` 后才切换到 Postgres，此时需要 `npm run db:push` 建表，迁移在 `backend/db/migrations/`。两种实现共用 `backend/repositories/types.ts` 的接口，路由不感知差异。
 

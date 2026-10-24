@@ -1,10 +1,16 @@
 import { API_BASE_URL } from '@/config/constants';
 import type { ApiEnvelope, ParseResult, Project, ProjectInput, ProjectSummary, Slide } from '@shared/types/api';
+import type { Theme } from '@shared/lib/themes';
+
+function authHeader(): Record<string, string> {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    headers: { 'Content-Type': 'application/json', ...authHeader(), ...(init?.headers || {}) },
   });
   let body: ApiEnvelope<T> | null = null;
   try {
@@ -99,7 +105,37 @@ interface AiStreamEvent {
   durationMs?: number;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: 'admin' | 'user';
+}
+
+export interface ServerThemeTemplate {
+  theme: Theme;
+  enabled: boolean;
+  createdAt: string;
+}
+
 export const api = {
+  auth: {
+    register: (input: { email: string; password: string }) =>
+      request<{ token: string; user: AuthUser }>('/api/auth/register', { method: 'POST', body: JSON.stringify(input) }),
+    login: (input: { email: string; password: string }) =>
+      request<{ token: string; user: AuthUser }>('/api/auth/login', { method: 'POST', body: JSON.stringify(input) }),
+    me: () => request<{ user: AuthUser }>('/api/auth/me'),
+  },
+
+  templates: {
+    listThemes: () => request<ServerThemeTemplate[]>('/api/templates/themes'),
+    createTheme: (theme: Theme) =>
+      request<ServerThemeTemplate>('/api/templates/themes', { method: 'POST', body: JSON.stringify(theme) }),
+    setEnabled: (id: string, enabled: boolean) =>
+      request<ServerThemeTemplate>(`/api/templates/themes/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
+    removeTheme: (id: string) =>
+      request<{ id: string }>(`/api/templates/themes/${id}`, { method: 'DELETE' }),
+  },
+
   parseOutline: (text: string) =>
     request<ParseResult>('/api/outlines/parse', { method: 'POST', body: JSON.stringify({ text }) }),
   listProjects: () => request<ProjectSummary[]>('/api/projects'),

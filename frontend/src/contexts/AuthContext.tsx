@@ -1,70 +1,60 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  ReactNode,
-} from 'react';
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { api, type AuthUser } from '@/lib/api';
+import { registerTheme } from '@shared/lib/themes';
 
 interface AuthContextType {
   isAuthenticated: boolean | null;
-  setIsAuthenticated: (value: boolean) => void;
-  login: (token: string) => void;
+  user: AuthUser | null;
+  login: (token: string, user: AuthUser) => void;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  // Initialize state directly from localStorage during render (lazy initialization)
-  // This avoids synchronous setState in useEffect which causes cascading renders
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() => {
-    const token = localStorage.getItem('token');
-    // If no token, we know user is not authenticated
-    // If token exists, return null (checking state) to verify with backend
-    return token ? null : false;
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() =>
+    localStorage.getItem('token') ? null : false,
+  );
+  const [user, setUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
-    const checkAuth = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        // Already handled in initial state
-        return;
-      }
-      try {
-        const response = await fetch('/api/auth/me', {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    api.auth
+      .me()
+      .then((result) => {
+        setUser(result.user);
+        setIsAuthenticated(true);
+        return api.templates.listThemes().then((templates) => {
+          templates.filter((item) => item.enabled).forEach((item) => registerTheme(item.theme));
         });
-        const data = await response.json();
-        setIsAuthenticated(data.success);
-        if (!data.success) {
-          localStorage.removeItem('token');
-        }
-      } catch (error) {
-        setIsAuthenticated(false);
+      })
+      .catch(() => {
         localStorage.removeItem('token');
-      }
-    };
-    checkAuth();
+        setUser(null);
+        setIsAuthenticated(false);
+      });
   }, []);
 
-  const login = (token: string) => {
+  const login = (token: string, nextUser: AuthUser) => {
     localStorage.setItem('token', token);
+    setUser(nextUser);
     setIsAuthenticated(true);
+    api.templates
+      .listThemes()
+      .then((templates) => templates.filter((item) => item.enabled).forEach((item) => registerTheme(item.theme)))
+      .catch(() => undefined);
   };
 
   const logout = () => {
     localStorage.removeItem('token');
+    setUser(null);
     setIsAuthenticated(false);
   };
 
   return (
-    <AuthContext.Provider
-      value={{ isAuthenticated, setIsAuthenticated, login, logout }}
-    >
+    <AuthContext.Provider value={{ isAuthenticated, user, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

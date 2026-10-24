@@ -7,6 +7,8 @@ import path from 'path';
 import projectRoutes from './routes/projects';
 import outlineRoutes from './routes/outlines';
 import aiRoutes from './routes/ai';
+import authRoutes from './routes/auth';
+import templateRoutes from './routes/templates';
 
 // Configuration
 import { SERVER_CONFIG } from './config/constants';
@@ -36,6 +38,8 @@ app.use(express.json({ limit: '2mb' }));
 app.use('/api/projects', projectRoutes);
 app.use('/api/outlines', outlineRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/templates/themes', templateRoutes);
 
 /**
  * Static Files

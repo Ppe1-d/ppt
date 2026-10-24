@@ -2,16 +2,17 @@ import type { AspectRatio, Project, ProjectInput, ProjectStatus, ProjectSummary,
 
 /** 项目持久化接口：文件存储与 Postgres 两种实现共用 */
 export interface ProjectRepository {
-  list(): Promise<ProjectSummary[]>;
-  get(id: string): Promise<Project | null>;
-  create(input: ProjectInput): Promise<Project>;
-  update(id: string, input: ProjectInput): Promise<Project | null>;
-  markExported(id: string): Promise<Project | null>;
-  remove(id: string): Promise<boolean>;
+  list(userId: string): Promise<ProjectSummary[]>;
+  get(userId: string, id: string): Promise<Project | null>;
+  create(userId: string, input: ProjectInput): Promise<Project>;
+  update(userId: string, id: string, input: ProjectInput): Promise<Project | null>;
+  markExported(userId: string, id: string): Promise<Project | null>;
+  remove(userId: string, id: string): Promise<boolean>;
 }
 
 export interface StoredProject {
   id: string;
+  userId: string;
   name: string;
   outlineText: string;
   slides: Slide[];

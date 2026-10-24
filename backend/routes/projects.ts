@@ -1,9 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import type { ProjectInput } from '../../shared/types/api';
 import { getProjectRepository } from '../repositories';
+import { currentUserId, requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
+
+router.use(requireAuth);
 
 const typeEnum = z.enum(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9']);
 
@@ -33,9 +37,9 @@ const inputSchema = z.object({
     .optional(),
 });
 
-router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await (await getProjectRepository()).list();
+    const data = await (await getProjectRepository()).list(currentUserId(req));
     res.json({ success: true, data });
   } catch (err) {
     next(err);
@@ -44,8 +48,8 @@ router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
 
 router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const input = inputSchema.parse(req.body);
-    const data = await (await getProjectRepository()).create(input);
+    const input = inputSchema.parse(req.body) as ProjectInput;
+    const data = await (await getProjectRepository()).create(currentUserId(req), input);
     res.status(201).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -54,7 +58,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await (await getProjectRepository()).get(String(req.params.id));
+    const data = await (await getProjectRepository()).get(currentUserId(req), String(req.params.id));
     if (!data) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data });
   } catch (err) {
@@ -64,8 +68,8 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 
 router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const input = inputSchema.parse(req.body);
-    const data = await (await getProjectRepository()).update(String(req.params.id), input);
+    const input = inputSchema.parse(req.body) as ProjectInput;
+    const data = await (await getProjectRepository()).update(currentUserId(req), String(req.params.id), input);
     if (!data) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data });
   } catch (err) {
@@ -75,7 +79,7 @@ router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
 
 router.post('/:id/exported', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await (await getProjectRepository()).markExported(String(req.params.id));
+    const data = await (await getProjectRepository()).markExported(currentUserId(req), String(req.params.id));
     if (!data) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data });
   } catch (err) {
@@ -85,7 +89,7 @@ router.post('/:id/exported', async (req: Request, res: Response, next: NextFunct
 
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const removed = await (await getProjectRepository()).remove(String(req.params.id));
+    const removed = await (await getProjectRepository()).remove(currentUserId(req), String(req.params.id));
     if (!removed) throw new AppError('Project not found', 404, 'NOT_FOUND');
     res.json({ success: true, data: { id: String(req.params.id) } });
   } catch (err) {

@@ -190,6 +190,13 @@ export const THEMES: Theme[] = [
 
 export const DEFAULT_THEME_ID = 'business-flow';
 
+/** 把服务端下发的主题模板注册进主题库（同 id 覆盖），供推荐与切换使用 */
+export function registerTheme(theme: Theme): void {
+  const index = THEMES.findIndex((item) => item.id === theme.id);
+  if (index >= 0) THEMES[index] = theme;
+  else THEMES.push(theme);
+}
+
 export function getTheme(id: string): Theme {
   return THEMES.find((t) => t.id === id) || THEMES[0];
 }

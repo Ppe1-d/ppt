@@ -52,19 +52,20 @@ function emptySources(): Array<{ title: string; url: string }> {
 }
 
 export const fileProjectRepository: ProjectRepository = {
-  async list() {
-    return sortByUpdated(await load()).map(toSummary);
+  async list(userId: string) {
+    return sortByUpdated((await load()).filter((item) => item.userId === userId)).map(toSummary);
   },
 
-  async get(id) {
-    const found = (await load()).find((item) => item.id === id);
+  async get(userId: string, id: string) {
+    const found = (await load()).find((item) => item.id === id && item.userId === userId);
     return found ? toProject(found) : null;
   },
 
-  async create(input: ProjectInput) {
+  async create(userId: string, input: ProjectInput) {
     const now = new Date().toISOString();
     const stored: StoredProject = {
       id: newProjectId(),
+      userId,
       name: input.name,
       outlineText: input.outlineText,
       slides: input.slides,
@@ -80,9 +81,9 @@ export const fileProjectRepository: ProjectRepository = {
     return toProject(stored);
   },
 
-  async update(id, input) {
+  async update(userId: string, id: string, input: ProjectInput) {
     const projects = await load();
-    const index = projects.findIndex((item) => item.id === id);
+    const index = projects.findIndex((item) => item.id === id && item.userId === userId);
     if (index < 0) return null;
     const next: StoredProject = {
       ...projects[index],
@@ -101,9 +102,9 @@ export const fileProjectRepository: ProjectRepository = {
     return toProject(next);
   },
 
-  async markExported(id) {
+  async markExported(userId: string, id: string) {
     const projects = await load();
-    const index = projects.findIndex((item) => item.id === id);
+    const index = projects.findIndex((item) => item.id === id && item.userId === userId);
     if (index < 0) return null;
     const next: StoredProject = {
       ...projects[index],
@@ -117,9 +118,9 @@ export const fileProjectRepository: ProjectRepository = {
     return toProject(next);
   },
 
-  async remove(id) {
+  async remove(userId: string, id: string) {
     const projects = await load();
-    const next = projects.filter((item) => item.id !== id);
+    const next = projects.filter((item) => !(item.id === id && item.userId === userId));
     if (next.length === projects.length) return false;
     await persist(next);
     return true;

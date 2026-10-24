@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { projects, ProjectRow } from '../db/schema';
 import type { ProjectRepository } from './types';
@@ -35,42 +35,42 @@ function toSummary(row: ProjectRow): ProjectSummary {
 }
 
 export const postgresProjectRepository: ProjectRepository = {
-  async list(): Promise<ProjectSummary[]> {
-    const rows = await db.select().from(projects).orderBy(desc(projects.updatedAt));
+  async list(userId: string): Promise<ProjectSummary[]> {
+    const rows = await db.select().from(projects).where(eq(projects.userId, userId)).orderBy(desc(projects.updatedAt));
     return rows.map(toSummary);
   },
 
-  async get(id: string): Promise<Project | null> {
-    const rows = await db.select().from(projects).where(eq(projects.id, id)).limit(1);
+  async get(userId: string, id: string): Promise<Project | null> {
+    const rows = await db.select().from(projects).where(and(eq(projects.id, id), eq(projects.userId, userId))).limit(1);
     return rows[0] ? toProject(rows[0]) : null;
   },
 
-  async create(input: ProjectInput): Promise<Project> {
+  async create(userId: string, input: ProjectInput): Promise<Project> {
     const id = `prj_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-    const rows = await db.insert(projects).values({ id, ...input }).returning();
+    const rows = await db.insert(projects).values({ id, userId, ...input }).returning();
     return toProject(rows[0]);
   },
 
-  async update(id: string, input: ProjectInput): Promise<Project | null> {
+  async update(userId: string, id: string, input: ProjectInput): Promise<Project | null> {
     const rows = await db
       .update(projects)
       .set({ ...input, updatedAt: new Date() })
-      .where(eq(projects.id, id))
+      .where(and(eq(projects.id, id), eq(projects.userId, userId)))
       .returning();
     return rows[0] ? toProject(rows[0]) : null;
   },
 
-  async markExported(id: string): Promise<Project | null> {
+  async markExported(userId: string, id: string): Promise<Project | null> {
     const rows = await db
       .update(projects)
       .set({ status: 'exported', exportCount: sql`${projects.exportCount} + 1`, updatedAt: new Date() })
-      .where(eq(projects.id, id))
+      .where(and(eq(projects.id, id), eq(projects.userId, userId)))
       .returning();
     return rows[0] ? toProject(rows[0]) : null;
   },
 
-  async remove(id: string): Promise<boolean> {
-    const rows = await db.delete(projects).where(eq(projects.id, id)).returning({ id: projects.id });
+  async remove(userId: string, id: string): Promise<boolean> {
+    const rows = await db.delete(projects).where(and(eq(projects.id, id), eq(projects.userId, userId))).returning({ id: projects.id });
     return rows.length > 0;
   },
 };
