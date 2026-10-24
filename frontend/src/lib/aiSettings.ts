@@ -1,3 +1,5 @@
+import { STYLES } from '@shared/lib/styles';
+
 export interface AiSettings {
   /** 当前选中的供应商 id */
   provider: string;
@@ -11,14 +13,11 @@ export interface AiSettings {
   remember: boolean;
 }
 
-export const STYLE_OPTIONS = [
-  { id: 'business', label: '商务汇报', description: '结论先行，数据支撑，适合方案汇报与立项' },
-  { id: 'report', label: '工作总结', description: '进展、数据、问题、下一步，适合周报月报与复盘' },
-  { id: 'academic', label: '学术汇报', description: '研究问题、方法、结果、结论，适合答辩与组会' },
-  { id: 'creative', label: '创意营销', description: '短句、观点、画面感，适合品牌发布与提案' },
-  { id: 'minimal', label: '极简留白', description: '少词、多留白，适合高层简报与快速同步' },
-  { id: 'keynote', label: '发布会', description: '大字、强对比、一句话观点，适合产品发布与演讲' },
-];
+export const STYLE_OPTIONS = STYLES.map((style) => ({
+  id: style.id,
+  label: style.label,
+  description: style.description,
+}));
 
 export const PROVIDER_FALLBACK = [
   { id: 'deepseek', label: 'DeepSeek', defaultModel: 'deepseek-chat', models: ['deepseek-chat', 'deepseek-reasoner'] },

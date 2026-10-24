@@ -1,15 +1,15 @@
-import type { ContentTypeCode } from '../../shared/types/api';
+import type { ContentTypeCode } from '../types/api';
 
 /**
- * 内容风格预设。
- * 参考 deer-flow 的 ppt-generation skill 风格分层思路，但那里描述的是视觉风格；
- * 我们由主题（shared/lib/themes.ts）+ 版式引擎负责视觉，所以这里约束的是内容结构、语气、篇幅和类型偏好。
+ * 内容风格预设（模板库的「内容侧」）。
+ * 视觉侧由 shared/lib/themes.ts 的主题负责；这里约束页数、篇幅、语气、结构与类型偏好。
+ * 后端 prompt 与前端设置弹窗共用这一份，避免两边各写一遍。
  */
 export interface SlideStyle {
   id: string;
   label: string;
   description: string;
-  /** 该风格配套的主题，仅作建议，不会自动切换用户已选主题 */
+  /** 建议主题 id，仅作推荐，不自动切换用户已选主题 */
   defaultThemeId: string;
   pageRange: [number, number];
   bulletRange: [number, number];
@@ -31,7 +31,7 @@ export const STYLES: SlideStyle[] = [
     bulletMaxChars: 24,
     tone: '克制、专业、以事实和数据说话，不堆形容词',
     structure: '每页先给结论再给支撑；开头交代背景与目标，结尾给结论与请求',
-    preferTypes: ['T1', 'T3', 'T6', 'T8'],
+    preferTypes: ['T1', 'T3', 'T4', 'T6', 'T8', 'T9'],
     avoidTypes: ['T7'],
   },
   {
@@ -44,14 +44,14 @@ export const STYLES: SlideStyle[] = [
     bulletMaxChars: 26,
     tone: '客观陈述，讲清完成度与差距，不夸大',
     structure: '目标-进展-数据-问题-下一步；每部分用一页收口',
-    preferTypes: ['T1', 'T2', 'T3', 'T6', 'T8'],
+    preferTypes: ['T1', 'T2', 'T3', 'T4', 'T6', 'T8'],
     avoidTypes: ['T7'],
   },
   {
     id: 'academic',
     label: '学术汇报',
     description: '研究问题、方法、结果、结论，适合答辩与组会',
-    defaultThemeId: 'academic-green',
+    defaultThemeId: 'solar-paper',
     pageRange: [8, 12],
     bulletRange: [2, 4],
     bulletMaxChars: 30,
@@ -90,13 +90,65 @@ export const STYLES: SlideStyle[] = [
     id: 'keynote',
     label: '发布会',
     description: '大字、强对比、一句话观点，适合产品发布与演讲',
-    defaultThemeId: 'tech-dark',
+    defaultThemeId: 'league-neon',
     pageRange: [6, 9],
     bulletRange: [1, 3],
     bulletMaxChars: 18,
     tone: '有节奏感，敢于短，关键句可以只有一页',
     structure: '痛点-转折-解法-证据-号召；重要观点独占一页',
     preferTypes: ['T1', 'T5', 'T7', 'T9'],
+    avoidTypes: ['T6'],
+  },
+  {
+    id: 'tech',
+    label: '技术架构',
+    description: '架构、链路、指标，适合技术评审与方案对齐',
+    defaultThemeId: 'uncover-slate',
+    pageRange: [8, 12],
+    bulletRange: [3, 4],
+    bulletMaxChars: 26,
+    tone: '精确，讲清约束与取舍，避免营销词',
+    structure: '现状-目标-方案-链路-风险-资源；每张架构页配一句结论',
+    preferTypes: ['T1', 'T4', 'T6', 'T9'],
+    avoidTypes: ['T7'],
+  },
+  {
+    id: 'proposal',
+    label: '客户提案',
+    description: '痛点、方案、收益、报价，适合对外提案',
+    defaultThemeId: 'warm-sunrise',
+    pageRange: [8, 12],
+    bulletRange: [3, 4],
+    bulletMaxChars: 22,
+    tone: '站在客户视角，先讲收益再讲功能',
+    structure: '理解-痛点-方案-价值-案例-下一步',
+    preferTypes: ['T1', 'T3', 'T5', 'T8'],
+    avoidTypes: ['T6'],
+  },
+  {
+    id: 'lecture',
+    label: '教学授课',
+    description: '知识点、示例、练习，适合课程与培训',
+    defaultThemeId: 'serif-ink',
+    pageRange: [10, 16],
+    bulletRange: [2, 4],
+    bulletMaxChars: 30,
+    tone: '讲解感，多用例子和设问，避免长术语串',
+    structure: '引入-知识点-示例-易错点-小结-练习',
+    preferTypes: ['T1', 'T2', 'T4', 'T5', 'T9'],
+    avoidTypes: [],
+  },
+  {
+    id: 'pitch',
+    label: '融资路演',
+    description: '问题、解法、市场、数据、团队，适合路演',
+    defaultThemeId: 'night-amber',
+    pageRange: [6, 10],
+    bulletRange: [2, 3],
+    bulletMaxChars: 18,
+    tone: '有信念但不夸张，数字要能自证',
+    structure: '问题-解法-市场-数据-竞争-团队-诉求',
+    preferTypes: ['T1', 'T3', 'T7', 'T9'],
     avoidTypes: ['T6'],
   },
 ];

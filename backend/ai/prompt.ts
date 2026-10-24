@@ -1,6 +1,6 @@
 import { TYPE_META } from '../../shared/lib/slideRules';
 import type { ChatMessage } from './client';
-import type { SlideStyle } from './styles';
+import type { SlideStyle } from '../../shared/lib/styles';
 
 export interface PromptOptions {
   outlineText: string;

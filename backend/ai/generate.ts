@@ -5,7 +5,7 @@ import type { ContentTypeCode, Slide } from '../../shared/types/api';
 import { chatCompletion, streamChatCompletion } from './client';
 import { createObjectStreamExtractor } from './jsonStream';
 import { buildSlidePrompt } from './prompt';
-import { resolveStyle, type SlideStyle } from './styles';
+import { resolveStyle, type SlideStyle } from '../../shared/lib/styles';
 import type { ResolvedProvider } from './providers';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
