@@ -13,6 +13,7 @@ unset DEEPSEEK_API_KEY OPENAI_API_KEY MOONSHOT_API_KEY ZHIPU_API_KEY DASHSCOPE_A
 export DEEPSEEK_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export OLLAMA_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
 export ZHIPU_BASE_URL=http://127.0.0.1:$FAKE_PORT/v1
+export TAVILY_BASE_URL=http://127.0.0.1:$FAKE_PORT/search
 export DATABASE_URL=postgres://user:pass@127.0.0.1:5432/nodb
 export PORT=$PORT
 
@@ -57,6 +58,10 @@ js '{"provider":"deepseek","apiKey":"test-key","outlineText":"DIVERSE 版式"}' 
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"CARDS 卡片"}' g_cards.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"EMPHASIS 层级"}' g_emph.json
 js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","references":"2025 年营收 12.4 亿元"}' g_ref.json
+js '{"provider":"tavily","apiKey":"test-key","query":"市场规模","count":2}' s_ok.json
+js '{"provider":"tavily","query":"市场规模"}' s_nokey.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"REFTEST 背景","search":{"provider":"tavily","apiKey":"test-key"}}' g_search.json
+js '{"provider":"deepseek","apiKey":"test-key","outlineText":"一、背景","search":{"provider":"tavily"}}' g_search_nokey.json
 
 node "$SCRIPT_DIR/fake-provider.js" > fake.log 2>&1 &
 FAKE=$!
@@ -247,6 +252,21 @@ curl -s -X POST "$B/api/ai/refine" -H 'Content-Type: application/json' --data-bi
 check '强制视觉覆盖生效' "$(jget 'data.skipped' < r_force_out.json)" 'false'
 curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_ref.json > r_ref.json
 check '参考资料进入 prompt' "$(jget 'data.slides.0.title' < r_ref.json)" '含参考资料'
+
+echo '=== 15. 联网检索 ==='
+curl -s "$B/api/ai/search/providers" > r_sp.json
+check '搜索源数量' "$(jget 'data.length' < r_sp.json)" '4'
+curl -s -X POST "$B/api/ai/search" -H 'Content-Type: application/json' --data-binary @s_ok.json > r_search.json
+check '检索结果数' "$(jget 'data.hits.length' < r_search.json)" '2'
+check '首条带来源 URL' "$(jget 'data.hits.0.url' < r_search.json)" 'https://example.com/a'
+code=$(curl -s -o r_search_nokey.json -w '%{http_code}' -X POST "$B/api/ai/search" -H 'Content-Type: application/json' --data-binary @s_nokey.json)
+check '搜索无密钥 -> 400' "$code" '400'
+check '搜索无密钥 code' "$(jget 'error.code' < r_search_nokey.json)" 'MISSING_SEARCH_KEY'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_search.json > r_gsearch.json
+check '检索结果进入参考资料' "$(jget 'data.slides.0.title' < r_gsearch.json)" '含检索结果'
+check '返回来源列表' "$(node -e "const j=require('./r_gsearch.json');console.log(Array.isArray(j.data.sources)&&j.data.sources.length>0)")" 'true'
+curl -s -X POST "$B/api/ai/generate" -H 'Content-Type: application/json' --data-binary @g_search_nokey.json > r_gsnk.json
+check '检索失败不阻断生成' "$(node -e "const j=require('./r_gsnk.json');console.log(j.success===true&&j.data.slides.length>0)")" 'true'
 
 echo "=== 结果: PASS=$PASS FAIL=$FAIL ==="
 [ "$FAIL" -eq 0 ] || { echo '=== 后端日志 ==='; tail -20 "$TMP/server.log" 2>/dev/null; exit 1; }

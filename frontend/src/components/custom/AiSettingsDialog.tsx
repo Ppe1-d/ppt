@@ -20,8 +20,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { api, type AiProviderInfo } from '@/lib/api';
-import { PROVIDER_FALLBACK, STYLE_OPTIONS, loadAiSettings, saveAiSettings, type AiSettings } from '@/lib/aiSettings';
+import { api, type AiProviderInfo, type SearchProviderInfo } from '@/lib/api';
+import { PROVIDER_FALLBACK, SEARCH_PROVIDER_FALLBACK, STYLE_OPTIONS, loadAiSettings, saveAiSettings, type AiSettings } from '@/lib/aiSettings';
 
 interface Props {
   open: boolean;
@@ -35,6 +35,8 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
   const [reveal, setReveal] = useState(false);
   const [remote, setRemote] = useState<{ provider: string; models: string[] } | null>(null);
   const [fetchingModels, setFetchingModels] = useState(false);
+  const [searchProviders, setSearchProviders] = useState<SearchProviderInfo[]>([]);
+  const [testingSearch, setTestingSearch] = useState(false);
 
   useEffect(() => {
     if (open) setSettings(loadAiSettings());
@@ -43,6 +45,14 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
   useEffect(() => {
     if (!open) return;
     let alive = true;
+    api.ai
+      .listSearchProviders()
+      .then((list) => {
+        if (alive) setSearchProviders(list);
+      })
+      .catch(() => {
+        if (alive) setSearchProviders([]);
+      });
     api.ai
       .listProviders()
       .then((list) => {
@@ -113,7 +123,10 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>AI 生成设置</DialogTitle>
+          <DialogTitle className="flex items-baseline justify-between">
+            <span>AI 生成设置</span>
+            <span className="text-xs font-normal text-muted-foreground">v{__APP_VERSION__}</span>
+          </DialogTitle>
           <DialogDescription>
             密钥只保存在本浏览器，随请求传给后端转发，不写数据库也不写日志。
             不勾「记住密钥」时，关闭标签页即失效。
@@ -248,6 +261,96 @@ export default function AiSettingsDialog({ open, onOpenChange }: Props) {
               checked={settings.visionOverride}
               onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, visionOverride: checked }))}
             />
+          </div>
+
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <Label htmlFor="ai-search">生成前联网检索</Label>
+                <p className="text-xs text-muted-foreground">按大纲标题检索资料并入参考资料；检索失败不影响生成</p>
+              </div>
+              <Switch
+                id="ai-search"
+                checked={settings.search.enabled}
+                onCheckedChange={(checked) =>
+                  setSettings((prev) => ({ ...prev, search: { ...prev.search, enabled: checked } }))
+                }
+              />
+            </div>
+
+            {settings.search.enabled && (
+              <>
+                <Select
+                  value={settings.search.provider}
+                  onValueChange={(value) =>
+                    setSettings((prev) => ({ ...prev, search: { ...prev.search, provider: value } }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择搜索源" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(searchProviders.length > 0 ? searchProviders : SEARCH_PROVIDER_FALLBACK).map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {(() => {
+                  const list = searchProviders.length > 0 ? searchProviders : SEARCH_PROVIDER_FALLBACK;
+                  const active = list.find((item) => item.id === settings.search.provider) ?? list[0];
+                  return (
+                    <p className="text-xs text-muted-foreground">
+                      {active.freeNote} ·{' '}
+                      <a href={active.docUrl} target="_blank" rel="noreferrer" className="text-[var(--sp-primary)] underline">
+                        申请地址
+                      </a>
+                    </p>
+                  );
+                })()}
+                <div className="flex gap-2">
+                  <Input
+                    type="password"
+                    value={settings.search.keys[settings.search.provider] ?? ''}
+                    placeholder="该搜索源的 API Key"
+                    autoComplete="off"
+                    onChange={(event) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        search: {
+                          ...prev.search,
+                          keys: { ...prev.search.keys, [prev.search.provider]: event.target.value },
+                        },
+                      }))
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={testingSearch}
+                    onClick={async () => {
+                      setTestingSearch(true);
+                      try {
+                        const result = await api.ai.testSearch({
+                          provider: settings.search.provider,
+                          apiKey: settings.search.keys[settings.search.provider] || undefined,
+                          query: '智能 PPT 生成',
+                        });
+                        toast.success(`检索正常，返回 ${result.hits.length} 条`);
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : '检索失败');
+                      } finally {
+                        setTestingSearch(false);
+                      }
+                    }}
+                  >
+                    {testingSearch && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    测试检索
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex items-center justify-between rounded-md border p-3">

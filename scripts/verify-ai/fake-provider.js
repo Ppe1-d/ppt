@@ -44,6 +44,24 @@ const server = http.createServer((req, res) => {
   req.on('end', async () => {
     const url = req.url || '';
     const auth = req.headers.authorization;
+    if (url.endsWith('/search') && req.method === 'POST') {
+      let parsed = {};
+      try { parsed = JSON.parse(body || '{}'); } catch { parsed = {}; }
+      if (parsed.api_key !== 'test-key' && auth !== 'Bearer test-key') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ detail: { error: 'bad search key' } }));
+      }
+      console.log('SEARCH query=%s limit=%s', parsed.query, parsed.max_results);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          results: [
+            { title: '行业报告 A', url: 'https://example.com/a', content: '检索片段：2025 年市场规模 120 亿元' },
+            { title: '行业报告 B', url: 'https://example.com/b', content: '检索片段：同比增长 50%' },
+          ],
+        }),
+      );
+    }
     if (url.endsWith('/models')) {
       if (auth && auth !== 'Bearer test-key') {
         res.writeHead(401, { 'Content-Type': 'application/json' });
@@ -152,7 +170,7 @@ const server = http.createServer((req, res) => {
     else if (user.includes('REFTEST'))
       slides = [
         {
-          title: user.includes('参考资料') ? '含参考资料' : '缺参考资料',
+          title: user.includes('检索片段') ? '含检索结果' : user.includes('参考资料') ? '含参考资料' : '缺参考资料',
           bullets: ['检查参考资料是否拼进 prompt'],
           contentType: 'T2',
         },

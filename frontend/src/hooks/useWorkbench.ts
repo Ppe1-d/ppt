@@ -384,6 +384,7 @@ export function useWorkbench(paramId: string | null) {
             setProgress(collected.length);
           },
           onWarning: (message) => warnings.push(message),
+          onSources: (sources) => toast.info(`联网检索到 ${sources.length} 条资料`),
           onDone: (info) => {
             model = info.model;
             durationMs = info.durationMs;

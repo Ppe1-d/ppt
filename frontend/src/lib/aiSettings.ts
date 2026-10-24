@@ -13,6 +13,8 @@ export interface AiSettings {
   refine: boolean;
   /** 手动声明当前模型支持看图（用于注册表未标记视觉能力的平台或自建网关） */
   visionOverride: boolean;
+  /** 生成前联网检索：检索结果并入参考资料 */
+  search: { enabled: boolean; provider: string; keys: Record<string, string> };
   /** true 存 localStorage，false 只存 sessionStorage（关标签页即失效） */
   remember: boolean;
 }
@@ -34,7 +36,16 @@ export const PROVIDER_FALLBACK = [
 
 const STORAGE_KEY = 'ppt.ai.settings';
 
-const DEFAULT_SETTINGS: AiSettings = { provider: 'deepseek', models: {}, keys: {}, style: 'business', refine: true, visionOverride: false, remember: false };
+const DEFAULT_SETTINGS: AiSettings = {
+  provider: 'deepseek',
+  models: {},
+  keys: {},
+  style: 'business',
+  refine: true,
+  visionOverride: false,
+  search: { enabled: false, provider: 'tavily', keys: {} },
+  remember: false,
+};
 
 function normalize(raw: unknown): AiSettings {
   const parsed = (raw ?? {}) as Partial<AiSettings>;
@@ -47,6 +58,11 @@ function normalize(raw: unknown): AiSettings {
       : DEFAULT_SETTINGS.style,
     refine: parsed.refine === undefined ? DEFAULT_SETTINGS.refine : Boolean(parsed.refine),
     visionOverride: parsed.visionOverride === undefined ? DEFAULT_SETTINGS.visionOverride : Boolean(parsed.visionOverride),
+    search: {
+      enabled: parsed.search?.enabled === undefined ? DEFAULT_SETTINGS.search.enabled : Boolean(parsed.search.enabled),
+      provider: parsed.search?.provider || DEFAULT_SETTINGS.search.provider,
+      keys: { ...(parsed.search?.keys ?? {}) },
+    },
     remember: Boolean(parsed.remember),
   };
 }
@@ -82,5 +98,19 @@ export function aiCredentials(settings: AiSettings = loadAiSettings()) {
     apiKey: settings.keys[settings.provider] || undefined,
     style: settings.style,
     forceVision: settings.visionOverride || undefined,
+    search: settings.search.enabled
+      ? {
+          provider: settings.search.provider,
+          apiKey: settings.search.keys[settings.search.provider] || undefined,
+        }
+      : undefined,
   };
 }
+
+/** 搜索源兜底列表（后端 /api/ai/search/providers 拿不到时用） */
+export const SEARCH_PROVIDER_FALLBACK = [
+  { id: 'tavily', label: 'Tavily', freeNote: '免费 1000 credits/月', docUrl: 'https://docs.tavily.com/documentation/api-credits' },
+  { id: 'serper', label: 'Serper（Google 结果）', freeNote: '注册送 2500 次', docUrl: 'https://serper.dev' },
+  { id: 'brave', label: 'Brave Search', freeNote: '每月最多 $20 免费额度', docUrl: 'https://brave.com/search/api/' },
+  { id: 'bocha', label: '博查 Bocha（中文强）', freeNote: '额度以官网为准', docUrl: 'https://bocha-ai.feishu.cn/wiki/RWdvw557Li3IJekGeLkcDFa3n1f' },
+];

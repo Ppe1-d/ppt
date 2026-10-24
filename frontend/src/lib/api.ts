@@ -34,6 +34,8 @@ export interface AiCredential {
   style?: string;
   /** 手动声明模型支持看图 */
   forceVision?: boolean;
+  /** 生成前联网检索配置 */
+  search?: { provider?: string; apiKey?: string; maxQueries?: number };
 }
 
 export interface AiGenerateResult {
@@ -68,10 +70,25 @@ export interface AiStreamHandlers {
   onSlide?: (slide: Slide, index: number) => void;
   onWarning?: (message: string) => void;
   onDone?: (info: { count: number; model: string; style: string; durationMs: number }) => void;
+  onSources?: (sources: Array<{ title: string; url: string }>) => void;
+}
+
+export interface SearchProviderInfo {
+  id: string;
+  label: string;
+  freeNote: string;
+  docUrl: string;
+}
+
+export interface SearchHit {
+  title: string;
+  url: string;
+  snippet: string;
 }
 
 interface AiStreamEvent {
-  type: 'slide' | 'warning' | 'done' | 'error';
+  type: 'slide' | 'warning' | 'done' | 'error' | 'sources';
+  sources?: Array<{ title: string; url: string }>;
   index?: number;
   slide?: Slide;
   message?: string;
@@ -149,6 +166,8 @@ export const api = {
               const event = JSON.parse(payload) as AiStreamEvent;
               if (event.type === 'slide' && event.slide) {
                 handlers.onSlide?.(event.slide, event.index ?? 0);
+              } else if (event.type === 'sources' && event.sources) {
+                handlers.onSources?.(event.sources);
               } else if (event.type === 'warning' && event.message) {
                 handlers.onWarning?.(event.message);
               } else if (event.type === 'done') {
@@ -171,6 +190,14 @@ export const api = {
 
       if (failure) throw failure;
     },
+
+    listSearchProviders: () => request<SearchProviderInfo[]>('/api/ai/search/providers'),
+
+    testSearch: (input: { provider: string; apiKey?: string; query: string }) =>
+      request<{ provider: string; hits: SearchHit[] }>('/api/ai/search', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
 
     /** 拉取该供应商实际可用的模型列表 */
     listModels: (input: AiCredential) =>

@@ -1,6 +1,6 @@
 # 智能PPT设计助手
 
-AI 演示文稿（PPT）生成应用，全栈 TypeScript。
+AI 演示文稿（PPT）生成应用，全栈 TypeScript。当前版本 **1.2.0**，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 目录结构
 
@@ -201,6 +201,19 @@ pptxgenjs 没有任何动效 API（`dist` 与 `types` 里搜 `transition`/`anima
 - 没写进资料的数字不要编
 
 它只作用于第一轮生成，不进入二轮视觉复核的 prompt。
+
+### 联网检索
+
+设置里打开「生成前联网检索」并填对应搜索源的 Key，生成前会按大纲标题检索最多 3 条资料，拼进参考资料（带来源 URL），再交给模型。检索失败静默跳过，不影响生成。
+
+| 源 | 端点 | 鉴权 | 免费额度（官网原文） | 申请 |
+| --- | --- | --- | --- | --- |
+| Tavily | `POST https://api.tavily.com/search` | 请求体 `api_key` | 1000 credits/月，无需信用卡；另有 keyless 模式（未接入） | [文档](https://docs.tavily.com/documentation/api-credits) |
+| Serper | `POST https://google.serper.dev/search` | 头 `X-API-KEY` | 注册送 2500 次一次性；之后约 $1/1000 次 | [官网](https://serper.dev) |
+| Brave | `GET https://api.search.brave.com/res/v1/web/search` | 头 `X-Subscription-Token` | 每月最多 $20 免费调用额度 | [官网](https://brave.com/search/api/) |
+| 博查 Bocha | `POST https://api.bochaai.com/v1/web-search` | `Authorization: Bearer` | 按调用计费，中文覆盖好；额度以官网为准 | [文档](https://bocha-ai.feishu.cn/wiki/RWdvw557Li3IJekGeLkcDFa3n1f) |
+
+接口：`GET /api/ai/search/providers`（含免费额度说明）、`POST /api/ai/search`（单次检索，设置里「测试检索」用）。生成请求可带 `search: { provider, apiKey, maxQueries }`，结果通过 `sources` 字段返回，流式模式下先发一条 `{"type":"sources"}` 事件。
 
 ### 二轮视觉复核
 
