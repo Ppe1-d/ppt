@@ -7,6 +7,7 @@ import { generateSlides, generateSlidesStream } from '../ai/generate';
 import { refineSlides } from '../ai/refine';
 import { searchWeb, hitsToReferences, SEARCH_PROVIDERS } from '../ai/search';
 import type { Slide } from '../../shared/types/api';
+import { slideSchema } from '../../shared/lib/slideSchema';
 
 const router = Router();
 
@@ -90,6 +91,7 @@ router.post('/models', async (req: Request, res: Response, next: NextFunction) =
 
 const generateSchema = z.object({
   outlineText: z.string().min(1).max(100000),
+  slides: z.array(slideSchema).min(1).max(60).optional(),
   /** 用户手填的参考资料，拼进 prompt */
   references: z.string().max(6000).optional(),
   /** 生成前联网检索：结果并入参考资料 */
@@ -106,6 +108,10 @@ const generateSchema = z.object({
   style: z.string().max(32).optional(),
   maxSlides: z.number().int().min(1).max(60).optional(),
   aspect: z.enum(['16:9', '4:3']).optional(),
+}).refine((input) => !input.slides || new Set(input.slides.map((slide) => slide.id)).size === input.slides.length, {
+  message: '页面 id 不能重复', path: ['slides'],
+}).refine((input) => !input.slides || input.maxSlides === undefined || input.slides.length <= input.maxSlides, {
+  message: '页数上限不能少于当前页面数', path: ['maxSlides'],
 });
 
 function deriveQueries(outlineText: string, max: number): string[] {
@@ -128,7 +134,8 @@ async function withSearchReferences(
   if (!input.search) return { references: input.references, sources };
 
   try {
-    const queries = deriveQueries(input.outlineText, input.search.maxQueries ?? 3);
+    const searchOutline = input.slides?.map((slide) => `# ${slide.title}`).join('\n') ?? input.outlineText;
+    const queries = deriveQueries(searchOutline, input.search.maxQueries ?? 3);
     const blocks: string[] = [];
     for (const query of queries) {
       const { hits } = await searchWeb({
@@ -166,6 +173,7 @@ router.post('/generate', async (req: Request, res: Response, next: NextFunction)
     const result = await generateSlides({
       provider,
       outlineText: input.outlineText,
+      slides: input.slides as Slide[] | undefined,
       references,
       styleId: input.style,
       maxSlides: input.maxSlides,
@@ -200,7 +208,10 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
     return next(err);
   }
 
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
   const { references, sources } = await withSearchReferences(input);
+  if (controller.signal.aborted) return;
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -213,15 +224,11 @@ router.post('/generate/stream', async (req: Request, res: Response, next: NextFu
 `);
   }
 
-  const controller = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) controller.abort();
-  });
-
   try {
     for await (const event of generateSlidesStream({
       provider,
       outlineText: input.outlineText,
+      slides: input.slides as Slide[] | undefined,
       references,
       styleId: input.style,
       maxSlides: input.maxSlides,
@@ -277,6 +284,8 @@ const refineSchema = z.object({
 });
 
 router.post('/refine', async (req: Request, res: Response, next: NextFunction) => {
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
   try {
     const input = refineSchema.parse(req.body);
     const headerKey = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
@@ -302,6 +311,7 @@ router.post('/refine', async (req: Request, res: Response, next: NextFunction) =
       // z.infer 在当前 zod 版本下把字段推成可选，运行时值已由 schema 保证
       images: input.images as Array<{ index: number; dataUrl: string }>,
       maxPages: input.maxPages,
+      signal: controller.signal,
     });
 
     console.log(
@@ -355,18 +365,10 @@ router.post('/chat', async (req: Request, res: Response, next: NextFunction) => 
     return;
   }
 
-  const { references, sources } = await withSearchReferences(input);
-
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
-
-  if (sources.length > 0) {
-    res.write(`data: ${JSON.stringify({ type: 'sources', sources })}
-
-`);
-  }
 
   const controller = new AbortController();
   // 用 res 的 close 判断客户端断开；req 在 body 读完时就会 close，会把正常请求也中断掉

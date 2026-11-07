@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import type { ProjectInput } from '../../shared/types/api';
+import { slideSchema } from '../../shared/lib/slideSchema';
 import { getProjectRepository } from '../repositories';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
@@ -9,24 +10,10 @@ const router = Router();
 
 router.use(requireAuth);
 
-const typeEnum = z.enum(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9']);
-
-const slideSchema = z.object({
-  id: z.string().min(1).max(64),
-  title: z.string().max(500),
-  bullets: z.array(z.string().max(1000)).max(100),
-  contentType: typeEnum,
-  alternatives: z.array(typeEnum).max(9),
-  confidence: z.number().min(0).max(1),
-  evidence: z.string().max(1000),
-  density: z.enum(['sparse', 'moderate', 'dense']),
-  layout: z.enum(['center', 'list', 'two-col', 'visual', 'cards', 'numbered', 'sidebar', 'stat-left', 'timeline-v', 'statement']).nullable(),
-  edited: z.boolean(),
-});
-
 const inputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   outlineText: z.string().max(200000),
+  references: z.string().max(6000).optional(),
   slides: z.array(slideSchema).max(300),
   themeId: z.string().min(1).max(64),
   aspect: z.enum(['16:9', '4:3']),

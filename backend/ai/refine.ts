@@ -39,6 +39,7 @@ export interface RefineInput {
   concurrency?: number;
   /** 最多送审多少页，默认 12，避免几十页时把额度打光 */
   maxPages?: number;
+  signal?: AbortSignal;
 }
 
 export interface RefineResult {
@@ -108,7 +109,7 @@ function sanitizePatch(raw: z.infer<typeof patchSchema>, slides: Slide[]): { pat
 
   if (raw.bullets) {
     const bullets = raw.bullets.map((bullet) => bullet.trim()).filter(Boolean).slice(0, 8);
-    if (bullets.length > 0) patch.bullets = bullets;
+    if (bullets.length > 0 && !(slide.contentEdited ?? slide.edited)) patch.bullets = bullets;
     else notes.push('要点为空');
   }
 
@@ -162,6 +163,7 @@ async function reviewOne(input: RefineInput, image: { index: number; dataUrl: st
     messages: buildMessages(slide, image.index, input.slides.length, image.dataUrl),
     temperature: 0.2,
     maxTokens: 900,
+    signal: input.signal,
   });
   modelName.value = completion.model;
 

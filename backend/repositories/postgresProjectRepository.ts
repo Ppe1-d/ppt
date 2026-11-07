@@ -9,6 +9,7 @@ function toProject(row: ProjectRow): Project {
     id: row.id,
     name: row.name,
     outlineText: row.outlineText,
+    references: row.references,
     slides: row.slides,
     themeId: row.themeId,
     aspect: row.aspect as AspectRatio,

@@ -9,11 +9,13 @@ import { createObjectStreamExtractor } from './jsonStream';
 import { buildSlidePrompt } from './prompt';
 import { resolveStyle, type SlideStyle } from '../../shared/lib/styles';
 import type { ResolvedProvider } from './providers';
+import { mergeGenerationDraft, preservesContent, type GeneratedPage } from '../../shared/lib/generationDraft';
 
 const TYPE_CODES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'] as const;
 const LAYOUT_CODES = ['center', 'list', 'two-col', 'visual', 'cards', 'numbered', 'sidebar', 'stat-left', 'timeline-v', 'statement'] as const;
 
 const aiSlideSchema = z.object({
+  sourceId: z.string().max(64).optional(),
   title: z.string().min(1).max(120),
   bullets: z.array(z.string().min(1).max(300)).min(1).max(8),
   contentType: z.enum(TYPE_CODES).optional(),
@@ -64,6 +66,7 @@ function toSlide(
     graphic,
     emphasis: raw.emphasis?.slice(0, bullets.length),
     edited: false,
+    contentEdited: false,
   };
 }
 
@@ -113,7 +116,7 @@ function extractJson(text: string): unknown {
  * 只动 T2/T8 且有 3-6 条要点、非 dense、无图形的页，其余保持原样。
  */
 function diversifyLayouts(slides: Slide[]): void {
-  const pool: LayoutId[] = ['list', 'cards', 'numbered', 'two-col', 'sidebar', 'timeline-v'];
+  const pool: LayoutId[] = ['list', 'cards', 'two-col', 'sidebar'];
   let cursor = 0;
   let prev: LayoutId | null = null;
 
@@ -170,6 +173,7 @@ function collectVarietyWarnings(slides: Slide[]): string[] {
 export interface GenerateOptions {
   provider: ResolvedProvider;
   outlineText: string;
+  slides?: Slide[];
   references?: string;
   styleId?: string;
   maxSlides?: number;
@@ -187,13 +191,14 @@ export interface GenerateResult {
 }
 
 export type GenerateEvent =
-  | { type: 'slide'; index: number; slide: Slide }
+  | { type: 'slide'; index: number; slide: Slide; sourceId?: string }
   | { type: 'warning'; message: string }
   | { type: 'done'; count: number; model: string; style: string; durationMs: number };
 
 function promptFor(options: GenerateOptions, style: SlideStyle) {
   return buildSlidePrompt({
     outlineText: options.outlineText,
+    slides: options.slides,
     references: options.references,
     style,
     maxSlides: options.maxSlides,
@@ -201,11 +206,41 @@ function promptFor(options: GenerateOptions, style: SlideStyle) {
   });
 }
 
+function pageLimit(options: GenerateOptions, style: SlideStyle): number {
+  return options.maxSlides ?? Math.max(options.slides?.length ?? 0, style.pageRange[1]);
+}
+
+function fitsPageLimit(page: GeneratedPage, pages: GeneratedPage[], options: GenerateOptions, limit: number): boolean {
+  const remaining = options.slides?.filter((source) => source.id !== page.sourceId && !pages.some((p) => p.sourceId === source.id)).length ?? 0;
+  return pages.length + remaining < limit;
+}
+
+/** 手改文字由程序保留；模型只负责其余页面的扩写与排版。 */
+function generatedPage(
+  raw: z.infer<typeof aiSlideSchema>, options: GenerateOptions, generated: GeneratedPage[], warnings: string[],
+): GeneratedPage | null {
+  if (!options.slides?.length) return { slide: toSlide(raw, generated.length, warnings) };
+  const source = options.slides.find((slide) => slide.id === raw.sourceId);
+  if (!source) {
+    warnings.push('一页生成内容缺少有效来源，已忽略并保留原页面');
+    return null;
+  }
+  const first = !generated.some((page) => page.sourceId === source.id);
+  if (preservesContent(source)) return first ? { sourceId: source.id, slide: source } : null;
+  const slide = toSlide(raw, generated.length, warnings);
+  if (first) slide.id = source.id;
+  if (source.layout) slide.layout = source.layout;
+  return { sourceId: source.id, slide };
+}
+
 /**
  * 一次性生成：一次模型调用拿完整 JSON 数组。
  */
 export async function generateSlides(options: GenerateOptions): Promise<GenerateResult> {
   const style = resolveStyle(options.styleId);
+  if (options.slides?.length && options.slides.every(preservesContent)) {
+    return { slides: options.slides, model: options.provider.model, provider: options.provider.id, style: style.id, warnings: [], durationMs: 0 };
+  }
   const startedAt = Date.now();
   const completion = await chatCompletion({
     provider: options.provider,
@@ -231,9 +266,23 @@ export async function generateSlides(options: GenerateOptions): Promise<Generate
   }
 
   const warnings: string[] = [];
-  const limit = options.maxSlides ?? items.length;
-  const slides = items.slice(0, limit).map((item, index) => toSlide(item, index, warnings));
-  diversifyLayouts(slides);
+  const pages: GeneratedPage[] = [];
+  const limit = pageLimit(options, style);
+  for (const item of items) {
+    const page = generatedPage(item, options, pages, warnings);
+    if (page && fitsPageLimit(page, pages, options, limit)) pages.push(page);
+    if (!options.slides?.length && pages.length >= limit) break;
+  }
+  if (options.slides?.length && !pages.some((page) => !preservesContent(page.slide))) {
+    throw new AppError('模型没有返回与当前页面对应的有效内容，原页面保留', 502, 'AI_OUTPUT_INVALID');
+  }
+  const slides = options.slides?.length ? mergeGenerationDraft(options.slides, pages) : pages.map((page) => page.slide);
+  diversifyLayouts(slides.filter((slide) => !preservesContent(slide)));
+  for (const source of options.slides ?? []) {
+    if (!preservesContent(source) && !pages.some((page) => page.sourceId === source.id)) {
+      warnings.push(`「${source.title}」未生成有效内容，已保留原页`);
+    }
+  }
   warnings.push(...collectVarietyWarnings(slides));
 
   return {
@@ -255,11 +304,17 @@ export async function* generateSlidesStream(
   const style = resolveStyle(options.styleId);
   const extractor = createObjectStreamExtractor();
   const warnings: string[] = [];
-  const collected: Slide[] = [];
+  const pages: GeneratedPage[] = [];
   const startedAt = Date.now();
-  const limit = options.maxSlides ?? style.pageRange[1];
+  const limit = pageLimit(options, style);
   const model = options.provider.model;
   let index = 0;
+
+  if (options.slides?.length && options.slides.every(preservesContent)) {
+    for (const slide of options.slides) yield { type: 'slide', index: index++, slide, sourceId: slide.id };
+    yield { type: 'done', count: index, model, style: style.id, durationMs: 0 };
+    return;
+  }
 
   for await (const delta of streamChatCompletion({
     provider: options.provider,
@@ -268,7 +323,7 @@ export async function* generateSlidesStream(
     maxTokens: 4096,
     signal: options.signal,
   })) {
-    if (index >= limit) break;
+    if (!options.slides?.length && index >= limit) break;
 
     for (const rawJson of extractor.push(delta)) {
       let raw: unknown;
@@ -285,15 +340,27 @@ export async function* generateSlidesStream(
         continue;
       }
 
-      const slide = toSlide(parsedSlide.data, index, warnings);
-      collected.push(slide);
-      yield { type: 'slide', index, slide };
+      const page = generatedPage(parsedSlide.data, options, pages, warnings);
+      if (!page) continue;
+      // 为尚未生成的来源预留一页，拆页不能挤掉后面的内容。
+      if (!fitsPageLimit(page, pages, options, limit)) continue;
+      pages.push(page);
+      yield { type: 'slide', index, ...page };
       index++;
-      if (index >= limit) break;
+      if (!options.slides?.length && index >= limit) break;
     }
   }
 
-  diversifyLayouts(collected);
+  if (options.slides?.length && !pages.some((page) => !preservesContent(page.slide))) {
+    throw new AppError('模型没有返回与当前页面对应的有效内容，原页面保留', 502, 'AI_OUTPUT_INVALID');
+  }
+  for (const source of options.slides ?? []) {
+    if (pages.some((page) => page.sourceId === source.id)) continue;
+    pages.push({ sourceId: source.id, slide: source });
+    if (!preservesContent(source)) warnings.push(`「${source.title}」未生成有效内容，已保留原页`);
+    yield { type: 'slide', index: index++, sourceId: source.id, slide: source };
+  }
+  const collected = options.slides?.length ? mergeGenerationDraft(options.slides, pages) : pages.map((page) => page.slide);
   warnings.push(...collectVarietyWarnings(collected));
   for (const message of warnings) {
     yield { type: 'warning', message };

@@ -115,7 +115,7 @@ export default function ThemePanel({ wb }: { wb: Workbench }) {
       <div className="border-b border-[var(--sp-border)] p-4">
         <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--sp-secondary)]">样式定制</h2>
       </div>
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
+      <fieldset disabled={wb.generating || wb.loading} className="min-h-0 min-w-0 flex-1 space-y-6 overflow-y-auto p-4 disabled:opacity-60">
         <div>
           <div className="mb-3 flex items-center justify-between">
             <span className="text-xs font-bold text-[var(--sp-muted)]">推荐主题</span>
@@ -234,21 +234,21 @@ export default function ThemePanel({ wb }: { wb: Workbench }) {
             {r.blankCount > 0 && <p className="text-[var(--sp-error)]">{r.blankCount} 页完全空白</p>}
           </div>
         )}
-      </div>
+      </fieldset>
       <div className="bg-[var(--sp-bg)] p-4">
         {wb.generating ? (
           <div className="flex items-center justify-between text-xs text-[var(--sp-muted)]">
-            <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />AI 生成中，已出 {wb.progress} 页</span>
+            <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />{wb.generationStage === 'review' ? '正在复核排版' : `正在整理内容，已处理 ${wb.progress} 页`}</span>
             <button type="button" onClick={wb.cancelGenerate} className="cursor-pointer font-medium text-[var(--sp-error)] hover:underline">中断</button>
           </div>
         ) : (
           <button
             type="button"
             onClick={() => {
-              if (wb.status === 'generated') setConfirmOpen(true);
+              if (wb.status === 'generated' || wb.status === 'exported') setConfirmOpen(true);
               else void wb.generate();
             }}
-            disabled={wb.slides.length === 0}
+            disabled={wb.slides.length === 0 || wb.loading}
             className="min-h-11 w-full cursor-pointer rounded-md bg-[var(--sp-primary)] py-3 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
           >
             生成完整设计稿
@@ -259,9 +259,9 @@ export default function ThemePanel({ wb }: { wb: Workbench }) {
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>重新生成会覆盖当前 {wb.slides.length} 页</AlertDialogTitle>
+            <AlertDialogTitle>重新整理当前 {wb.slides.length} 页？</AlertDialogTitle>
             <AlertDialogDescription>
-              已手动编辑过的页面也会被替换。生成完成后仍可用撤销恢复上一步。
+              将根据当前页面顺序适度扩写和调整内容，手动改过的文字保留。生成后可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

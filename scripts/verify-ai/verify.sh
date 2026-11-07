@@ -2,6 +2,8 @@
 # /api/ai 回归测试：用本地假供应商验证接口契约、流式增量解析、类型校正与错误映射。
 # 不消耗任何真实额度。用法：bash scripts/verify-ai/verify.sh
 set -u
+export NO_PROXY=127.0.0.1,localhost
+export no_proxy="$NO_PROXY"
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$SCRIPT_DIR/../.." && pwd)
@@ -83,7 +85,7 @@ cleanup() {
   kill $SRV $FAKE 2>/dev/null
   sleep 0.3
   kill -9 $SRV $FAKE 2>/dev/null
-  rm -rf "$TMP"
+  if [ "${FAIL:-1}" -eq 0 ]; then rm -rf "$TMP"; else echo "测试日志保留于 $TMP"; fi
 }
 trap cleanup EXIT
 

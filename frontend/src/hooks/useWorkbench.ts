@@ -8,6 +8,7 @@ import { DEFAULT_THEME_ID, contrastRatio, getTheme } from '@shared/lib/themes';
 import { api } from '@/lib/api';
 import { aiCredentials, loadAiSettings } from '@/lib/aiSettings';
 import { captureSlides } from '@/lib/captureSlides';
+import { mergeGenerationDraft, preservesContent, type GeneratedPage } from '@shared/lib/generationDraft';
 
 interface HistState {
   slides: Slide[];
@@ -80,6 +81,7 @@ export function useWorkbench(paramId: string | null) {
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [dirty, setDirty] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const [generationStage, setGenerationStage] = useState<'content' | 'review'>('content');
   const [progress, setProgress] = useState(0);
   const [report, setReport] = useState<QualityReport | null>(null);
 
@@ -88,13 +90,25 @@ export function useWorkbench(paramId: string | null) {
   const pendingRef = useRef(false);
   const cancelRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
-  const latest = useRef({ name, outlineText, slides: hist.slides, themeId, aspect, status });
+  const latest = useRef({ name, outlineText, references, sources, slides: hist.slides, themeId, aspect, status });
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryCountRef = useRef(0);
 
   useEffect(() => {
-    latest.current = { name, outlineText, slides: hist.slides, themeId, aspect, status };
+    latest.current = { name, outlineText, references, sources, slides: hist.slides, themeId, aspect, status };
   });
 
-  const markDirty = useCallback(() => setDirty((d) => d + 1), []);
+  const markDirty = useCallback(() => {
+    retryCountRef.current = 0;
+    if (retryRef.current) clearTimeout(retryRef.current);
+    setSaveState('idle');
+    setDirty((d) => d + 1);
+  }, []);
+
+  useEffect(() => () => {
+    if (retryRef.current) clearTimeout(retryRef.current);
+    abortRef.current?.abort();
+  }, []);
 
   const edit = useCallback(
     (fn: (s: Slide[]) => Slide[]) => {
@@ -105,6 +119,7 @@ export function useWorkbench(paramId: string | null) {
   );
 
   const save = useCallback(async () => {
+    if (retryRef.current) clearTimeout(retryRef.current);
     const s = latest.current;
     if (s.slides.length === 0 && !s.outlineText.trim()) return;
     if (savingRef.current) {
@@ -116,11 +131,12 @@ export function useWorkbench(paramId: string | null) {
     const input: ProjectInput = {
       name: s.name.trim() || DEFAULT_NAME,
       outlineText: s.outlineText,
+      references: s.references,
       slides: s.slides,
       themeId: s.themeId,
       aspect: s.aspect,
       status: s.status,
-      sources,
+      sources: s.sources,
     };
     try {
       if (projectIdRef.current) {
@@ -133,8 +149,13 @@ export function useWorkbench(paramId: string | null) {
       }
       setSaveState('saved');
       setLastSavedAt(new Date());
+      retryCountRef.current = 0;
     } catch {
       setSaveState('error');
+      if (retryCountRef.current < 2) {
+        retryCountRef.current++;
+        retryRef.current = setTimeout(() => setDirty((d) => d + 1), 2500 * retryCountRef.current);
+      }
     } finally {
       savingRef.current = false;
       if (pendingRef.current) {
@@ -145,12 +166,12 @@ export function useWorkbench(paramId: string | null) {
   }, [navigate]);
 
   useEffect(() => {
-    if (dirty === 0) return;
+    if (dirty === 0 || loading) return;
     const t = setTimeout(() => {
       void save();
     }, 1200);
     return () => clearTimeout(t);
-  }, [dirty, save]);
+  }, [dirty, save, loading]);
 
   useEffect(() => {
     if (!paramId || paramId === projectIdRef.current) return;
@@ -163,6 +184,7 @@ export function useWorkbench(paramId: string | null) {
         setProjectId(p.id);
         setName(p.name);
         setOutlineText(p.outlineText);
+        setReferences(p.references ?? '');
         setThemeId(p.themeId);
         setAspect(p.aspect);
         setStatus(p.status);
@@ -216,7 +238,10 @@ export function useWorkbench(paramId: string | null) {
           if (s.id !== id) return s;
           const next = { ...s, ...patch };
           if (patch.bullets || patch.title !== undefined) next.density = computeDensity(next.title, next.bullets);
-          if (manual) next.edited = true;
+          if (manual) {
+            next.edited = true;
+            next.contentEdited = preservesContent(s) || patch.bullets !== undefined || patch.title !== undefined;
+          }
           return next;
         })
       );
@@ -232,7 +257,7 @@ export function useWorkbench(paramId: string | null) {
         if (i < 0 || j < 0 || j >= list.length) return list;
         const copy = [...list];
         [copy[i], copy[j]] = [copy[j], copy[i]];
-        return copy.map((s, k) => (k === j ? { ...s, edited: true } : s));
+        return copy.map((s, k) => (k === j ? { ...s, contentEdited: preservesContent(s), edited: true } : s));
       });
       setCurrent((c) => Math.max(0, c + dir));
     },
@@ -255,7 +280,7 @@ export function useWorkbench(paramId: string | null) {
         const a = list[i];
         const b = list[i + 1];
         const bullets = [...a.bullets, b.title, ...b.bullets];
-        const merged = { ...a, bullets, density: computeDensity(a.title, bullets), edited: true };
+        const merged = { ...a, bullets, emphasis: [...(a.emphasis ?? a.bullets.map(() => 'normal' as const)), 'normal' as const, ...(b.emphasis ?? b.bullets.map(() => 'normal' as const))], density: computeDensity(a.title, bullets), edited: true, contentEdited: true, graphic: null };
         return [...list.slice(0, i), merged, ...list.slice(i + 2)];
       });
     },
@@ -269,8 +294,8 @@ export function useWorkbench(paramId: string | null) {
         if (i < 0 || list[i].bullets.length < 2) return list;
         const s = list[i];
         const half = Math.ceil(s.bullets.length / 2);
-        const first = { ...s, bullets: s.bullets.slice(0, half), edited: true };
-        const second = { ...s, id: newId(), title: `${s.title}（续）`, bullets: s.bullets.slice(half), edited: true };
+        const first = { ...s, bullets: s.bullets.slice(0, half), emphasis: s.emphasis?.slice(0, half), graphic: null, edited: true, contentEdited: true };
+        const second = { ...s, id: newId(), title: `${s.title}（续）`, bullets: s.bullets.slice(half), emphasis: s.emphasis?.slice(half), graphic: null, edited: true, contentEdited: true };
         first.density = computeDensity(first.title, first.bullets);
         second.density = computeDensity(second.title, second.bullets);
         return [...list.slice(0, i), first, second, ...list.slice(i + 1)];
@@ -285,7 +310,7 @@ export function useWorkbench(paramId: string | null) {
         list.map((s) =>
           s.id !== id || s.contentType === type
             ? s
-            : { ...s, contentType: type, alternatives: [s.contentType, ...s.alternatives.filter((t) => t !== type)], edited: true, evidence: '用户手动指定类型' }
+            : { ...s, contentType: type, alternatives: [s.contentType, ...s.alternatives.filter((t) => t !== type)], contentEdited: preservesContent(s), edited: true, evidence: '用户手动指定类型' }
         )
       );
     },
@@ -329,7 +354,10 @@ export function useWorkbench(paramId: string | null) {
     markDirty();
   }, [markDirty]);
 
-  const changeReferences = useCallback((next: string) => setReferences(next), []);
+  const changeReferences = useCallback((next: string) => {
+    setReferences(next);
+    markDirty();
+  }, [markDirty]);
 
   const changeOutline = useCallback(
     (v: string) => {
@@ -357,136 +385,161 @@ export function useWorkbench(paramId: string | null) {
       toast.error('请先解析大纲');
       return;
     }
+    if (hist.slides.length > 60) {
+      toast.error('当前超过 60 页，请分成多个项目生成');
+      return;
+    }
+    const inputSlides = hist.slides;
+    const controller = new AbortController();
     cancelRef.current = false;
-    abortRef.current = new AbortController();
+    abortRef.current = controller;
     setGenerating(true);
+    setGenerationStage('content');
     setProgress(0);
+    setReport(null);
 
-    const collected: Slide[] = [];
+    const collected: GeneratedPage[] = [];
     const warnings: string[] = [];
     let began = false;
     let model = '';
     let durationMs = 0;
     let failure = '';
+    let finals = inputSlides;
+    let nextSources: typeof sources | undefined;
 
     const track = (slides: Slide[]) => {
       if (!began) {
         dispatch({ type: 'streamBegin' });
         began = true;
+        setStatus('draft');
+        latest.current = { ...latest.current, status: 'draft' };
       }
       dispatch({ type: 'streamSet', slides });
+      latest.current = { ...latest.current, slides };
+      finals = slides;
     };
 
     try {
-      await api.ai.generateSlidesStream(
-        { ...aiCredentials(), outlineText: latest.current.outlineText, references, aspect },
-        {
-          onSlide: (slide) => {
-            collected.push(slide);
-            track([...collected]);
-            setProgress(collected.length);
-          },
-          onWarning: (message) => warnings.push(message),
-          onSources: (hits) => {
-            setSources(hits);
-            toast.info(`联网检索到 ${hits.length} 条资料`);
-          },
-          onDone: (info) => {
-            model = info.model;
-            durationMs = info.durationMs;
-          },
-        },
-        abortRef.current.signal,
-      );
-    } catch (err) {
-      failure = err instanceof Error ? err.message : String(err);
-    }
-
-    if (cancelRef.current) {
-      setGenerating(false);
-      toast.info(
-        collected.length > 0
-          ? `已中断，保留已生成的 ${collected.length} 页`
-          : '已中断生成，页面未改动',
-      );
-      return;
-    }
-
-    const base = collected.length > 0 ? collected : hist.slides;
-    if (collected.length === 0) {
-      toast.warning(`AI 生成失败，已回退本地规则：${failure}。可在右上角齿轮里检查密钥与风格设置`);
-    } else {
-      toast.success(
-        `AI 生成 ${collected.length} 页（${model}${durationMs > 0 ? `，${(durationMs / 1000).toFixed(1)}s` : ''}）`,
-      );
-    }
-    if (warnings.length > 0) {
-      toast.warning(warnings[0] + (warnings.length > 1 ? ` 等 ${warnings.length} 条调整` : ''));
-    }
-
-    let splitCount = 0;
-    const result: Slide[] = [];
-    for (const s of base) {
-      if (s.bullets.length >= 2 && computeMetrics(s, aspect).overflow) {
-        const half = Math.ceil(s.bullets.length / 2);
-        const a = { ...s, bullets: s.bullets.slice(0, half) };
-        const b = { ...s, id: newId(), title: `${s.title}（续）`, bullets: s.bullets.slice(half) };
-        a.density = computeDensity(a.title, a.bullets);
-        b.density = computeDensity(b.title, b.bullets);
-        result.push(a, b);
-        splitCount++;
-      } else {
-        result.push(s);
-      }
-    }
-    track(result);
-    setProgress(result.length);
-
-    // 第二轮：把每页截图发回视觉模型，按补丁修正版面。失败或模型无视觉能力时静默保留初版。
-    let finals = result;
-    const settings = loadAiSettings();
-    if (settings.refine) {
       try {
-        const shots = await captureSlides(result, getTheme(themeId), aspect);
-        const review = await api.ai.refine({ ...aiCredentials(settings), slides: result, images: shots });
-        if (!review.skipped && review.patches.length > 0) {
-          finals = result.map((slide, i) => {
-            const patch = review.patches.find((item) => item.index === i);
-            if (!patch) return slide;
-            const next = { ...slide };
-            if (patch.bullets && patch.bullets.length > 0) next.bullets = patch.bullets;
-            if (patch.contentType) next.contentType = patch.contentType as Slide['contentType'];
-            if (patch.layout !== undefined) next.layout = (patch.layout ?? null) as Slide['layout'];
-            if (patch.graphic !== undefined) next.graphic = patch.graphic ?? null;
-            next.density = computeDensity(next.title, next.bullets);
-            return next;
-          });
-          track(finals);
-          toast.success(
-            `视觉复核修正了 ${review.patches.length} 页${review.model ? `（${review.model}）` : ''}`,
-          );
-        }
-      } catch {
-        // 静默保留初版：二轮失败不应影响已经生成好的页面
+        await api.ai.generateSlidesStream(
+          { ...aiCredentials(), outlineText: latest.current.outlineText, slides: inputSlides, references, aspect },
+          {
+            onSlide: (slide, _index, sourceId) => {
+              collected.push({ slide, sourceId });
+              track(mergeGenerationDraft(inputSlides, collected));
+              setProgress(collected.length);
+            },
+            onWarning: (message) => warnings.push(message),
+            onSources: (hits) => {
+              nextSources = hits;
+              setSources(hits);
+              latest.current = { ...latest.current, sources: hits };
+              toast.info(`联网检索到 ${hits.length} 条资料`);
+            },
+            onDone: (info) => {
+              model = info.model;
+              durationMs = info.durationMs;
+              // 本次没有搜索结果时清除旧来源，避免旧资料与新生成内容混淆。
+              if (!nextSources) {
+                nextSources = [];
+                setSources([]);
+                latest.current = { ...latest.current, sources: [] };
+              }
+            },
+          },
+          controller.signal,
+        );
+      } catch (err) {
+        failure = err instanceof Error ? err.message : String(err);
       }
-    }
 
-    const metrics = finals.map((s) => computeMetrics(s, aspect));
-    const theme = getTheme(themeId);
-    const contrast = Math.round(contrastRatio(theme.colors.text, theme.colors.background) * 10) / 10;
-    setReport({
-      pages: finals.length,
-      avgFill: Math.round((metrics.reduce((sum, m) => sum + m.fill, 0) / Math.max(1, metrics.length)) * 100),
-      overflowCount: metrics.filter((m) => m.overflow).length,
-      blankCount: finals.filter((s) => !s.title.trim() && s.bullets.length === 0).length,
-      contrast,
-      contrastOk: contrast >= 4.5,
-      splitCount,
-    });
-    setStatus('generated');
-    markDirty();
-    setGenerating(false);
-  }, [hist.slides, aspect, themeId, markDirty, references]);
+      if (cancelRef.current) {
+        toast.info(collected.length > 0 ? '已中断，保留已生成页面和其余原页' : '已中断，原页面保留');
+        return;
+      }
+      if (failure) {
+        toast.warning(
+          collected.length > 0
+            ? `生成未完成，已保留部分结果和其余原页：${failure}`
+            : `AI 生成失败，原页面保留：${failure}`,
+        );
+        return;
+      }
+
+      let splitCount = 0;
+      const result: Slide[] = [];
+      for (const s of finals) {
+        if (!preservesContent(s) && s.bullets.length >= 2 && computeMetrics(s, aspect).overflow) {
+          const half = Math.ceil(s.bullets.length / 2);
+          const a = { ...s, bullets: s.bullets.slice(0, half), emphasis: s.emphasis?.slice(0, half), graphic: null };
+          const b = { ...s, id: newId(), title: `${s.title}（续）`, bullets: s.bullets.slice(half), emphasis: s.emphasis?.slice(half), graphic: null };
+          a.density = computeDensity(a.title, a.bullets);
+          b.density = computeDensity(b.title, b.bullets);
+          result.push(a, b);
+          splitCount++;
+        } else result.push(s);
+      }
+      track(result);
+      setProgress(result.length);
+
+      const settings = loadAiSettings();
+      if (settings.refine && result.length <= 60) {
+        setGenerationStage('review');
+        try {
+          const shots = await captureSlides(result, getTheme(themeId), aspect, 960, controller.signal);
+          const review = await api.ai.refine({ ...aiCredentials(settings), slides: result, images: shots }, controller.signal);
+          if (!review.skipped && review.patches.length > 0) {
+            const reviewed = result.map((slide, i) => {
+              const patch = review.patches.find((item) => item.index === i);
+              if (!patch) return slide;
+              const next = { ...slide };
+              if (!preservesContent(slide) && patch.bullets?.length) next.bullets = patch.bullets;
+              if (patch.contentType) next.contentType = patch.contentType as Slide['contentType'];
+              if (patch.layout !== undefined) next.layout = (patch.layout ?? null) as Slide['layout'];
+              if (patch.graphic !== undefined) next.graphic = patch.graphic ?? null;
+              if (patch.emphasis) next.emphasis = patch.emphasis.slice(0, next.bullets.length);
+              next.density = computeDensity(next.title, next.bullets);
+              return next;
+            });
+            track(reviewed);
+          }
+          if (review.skipped) toast.info(review.reason || '当前模型未进行视觉复核');
+          if (!review.skipped && (review.reviewed ?? 0) < result.length) toast.info(`已复核 ${review.reviewed} 页，其余 ${result.length - (review.reviewed ?? 0)} 页保留初稿`);
+        } catch (err) {
+          if (!cancelRef.current) toast.warning(`视觉复核未完成，已保留初稿：${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (cancelRef.current) {
+        toast.info('已停止复核，保留当前设计稿');
+        return;
+      }
+
+      const metrics = finals.map((s) => computeMetrics(s, aspect));
+      const theme = getTheme(themeId);
+      const contrast = Math.round(contrastRatio(theme.colors.text, theme.colors.background) * 10) / 10;
+      setReport({
+        pages: finals.length,
+        avgFill: Math.round((metrics.reduce((sum, m) => sum + m.fill, 0) / Math.max(1, metrics.length)) * 100),
+        overflowCount: metrics.filter((m) => m.overflow).length,
+        blankCount: finals.filter((s) => !s.title.trim() && s.bullets.length === 0).length,
+        contrast,
+        contrastOk: contrast >= 4.5,
+        splitCount,
+      });
+      setStatus('generated');
+      latest.current = { ...latest.current, status: 'generated' };
+      toast.success(`设计稿完成，共 ${finals.length} 页（${model}${durationMs > 0 ? `，${(durationMs / 1000).toFixed(1)}s` : ''}）`);
+      if (warnings.length > 0) toast.warning(warnings[0] + (warnings.length > 1 ? ` 等 ${warnings.length} 条提示` : ''));
+    } finally {
+      if (began || nextSources) {
+        // 同步快照后直接保存，中断路径也包含在内。
+        latest.current = { ...latest.current, slides: finals };
+        await save();
+      }
+      abortRef.current = null;
+      setGenerating(false);
+    }
+  }, [hist.slides, aspect, themeId, markDirty, references, save]);
 
   const setExported = useCallback(async () => {
     setStatus('exported');
@@ -521,6 +574,7 @@ export function useWorkbench(paramId: string | null) {
     saveState,
     lastSavedAt,
     generating,
+    generationStage,
     progress,
     report,
     setReport,
@@ -528,6 +582,7 @@ export function useWorkbench(paramId: string | null) {
     changeOutline,
     changeReferences,
     rename,
+    save,
     parse,
     patchSlide,
     moveSlide,

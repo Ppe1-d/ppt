@@ -34,7 +34,7 @@ async function load(): Promise<StoredProject[]> {
 async function persist(projects: StoredProject[]): Promise<void> {
   cache = projects;
   const body: FileShape = { version: 1, projects };
-  writeChain = writeChain.then(async () => {
+  writeChain = writeChain.catch(() => undefined).then(async () => {
     await mkdir(DATA_DIR, { recursive: true });
     const tmp = `${DATA_FILE}.${process.pid}.tmp`;
     await writeFile(tmp, JSON.stringify(body, null, 2), 'utf8');
@@ -68,6 +68,7 @@ export const fileProjectRepository: ProjectRepository = {
       userId,
       name: input.name,
       outlineText: input.outlineText,
+      references: input.references ?? '',
       slides: input.slides,
       themeId: input.themeId,
       aspect: input.aspect,
@@ -89,6 +90,7 @@ export const fileProjectRepository: ProjectRepository = {
       ...projects[index],
       name: input.name,
       outlineText: input.outlineText,
+      references: input.references ?? projects[index].references ?? '',
       slides: input.slides,
       themeId: input.themeId,
       aspect: input.aspect,

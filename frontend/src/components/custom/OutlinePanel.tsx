@@ -55,7 +55,7 @@ export default function OutlinePanel({ wb }: { wb: Workbench }) {
         <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--sp-secondary)]">大纲解析</h2>
         <p className="mt-1 text-xs text-[var(--sp-muted)]">粘贴或上传您的大纲内容</p>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <fieldset disabled={wb.generating || wb.loading} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4 disabled:opacity-60">
         <div className="relative">
           <Textarea
             id="outline-input"
@@ -76,6 +76,7 @@ export default function OutlinePanel({ wb }: { wb: Workbench }) {
             id="refs-input"
             name="refs-input"
             rows={3}
+            maxLength={6000}
             value={wb.references}
             onChange={(e) => wb.changeReferences(e.target.value)}
             placeholder="粘贴关键数据、案例或链接摘要；生成时优先采用这里的数字与说法"
@@ -195,7 +196,7 @@ export default function OutlinePanel({ wb }: { wb: Workbench }) {
             </ul>
           )}
         </div>
-      </div>
+      </fieldset>
     </div>
   );
 }

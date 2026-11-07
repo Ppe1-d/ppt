@@ -52,7 +52,7 @@ const SAMPLE_OUTLINE = `一、市场背景与现状
 
 function savedText(state: string, at: Date | null): string {
   if (state === 'saving') return '正在保存…';
-  if (state === 'error') return '保存失败，将自动重试';
+  if (state === 'error') return '保存失败，点击重试';
   if (state === 'saved' && at) return `已自动保存 ${at.toLocaleTimeString('zh-CN', { hour12: false })}`;
   return '尚未保存';
 }
@@ -95,7 +95,7 @@ const Index = () => {
     <button
       type="button"
       onClick={handleExport}
-      disabled={exporting}
+      disabled={exporting || wb.generating || wb.loading}
       className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-[var(--sp-primary)] px-3 text-sm font-semibold text-white shadow-md transition-all hover:opacity-90 disabled:opacity-60 sm:px-4"
     >
       {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 sm:hidden" />}
@@ -120,7 +120,7 @@ const Index = () => {
           />
         </label>
       </div>
-      <span className="shrink-0">{savedText(wb.saveState, wb.lastSavedAt)}</span>
+      <button type="button" disabled={wb.saveState !== 'error'} onClick={() => void wb.save()} className="shrink-0 disabled:cursor-default">{savedText(wb.saveState, wb.lastSavedAt)}</button>
     </footer>
   );
 
@@ -165,7 +165,7 @@ const Index = () => {
                   </button>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={wb.toggleAspect} title="切换画布比例" className="min-h-10 cursor-pointer rounded-md border border-[var(--sp-border)] px-3 text-xs font-medium hover:bg-[var(--sp-bg)]">
+                  <button type="button" disabled={wb.generating} onClick={wb.toggleAspect} title="切换画布比例" className="min-h-10 cursor-pointer rounded-md border border-[var(--sp-border)] px-3 text-xs font-medium hover:bg-[var(--sp-bg)] disabled:opacity-50">
                     {wb.aspect}
                   </button>
                   <button
@@ -185,6 +185,7 @@ const Index = () => {
                     <button
                       type="button"
                       onClick={() => setEditOpen(true)}
+                      disabled={wb.generating}
                       className="pointer-events-auto flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-[var(--sp-secondary)] shadow-xl transition-transform hover:scale-105 sm:px-6 sm:text-sm"
                     >
                       <Pencil className="h-4 w-4" />

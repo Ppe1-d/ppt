@@ -15,6 +15,7 @@ export interface StoredProject {
   userId: string;
   name: string;
   outlineText: string;
+  references?: string;
   slides: Slide[];
   themeId: string;
   aspect: AspectRatio;
@@ -30,6 +31,7 @@ export function toProject(stored: StoredProject): Project {
     id: stored.id,
     name: stored.name,
     outlineText: stored.outlineText,
+    references: stored.references ?? '',
     slides: stored.slides,
     themeId: stored.themeId,
     aspect: stored.aspect,

@@ -1,0 +1,1 @@
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS reference_text TEXT NOT NULL DEFAULT '';

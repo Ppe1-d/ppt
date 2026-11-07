@@ -27,11 +27,21 @@ function sse(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
-async function sendJsonArrayAsStream(res, slides, chunkSize = 17) {
+async function sendJsonArrayAsStream(res, slides, chunkSize = 17, slow = false, disconnect = false) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   const text = JSON.stringify(slides);
+  let paused = false;
   for (let i = 0; i < text.length; i += chunkSize) {
+    if (res.destroyed) return;
     sse(res, { choices: [{ delta: { content: text.slice(i, i + chunkSize) } }] });
+    if (!paused && (slow || disconnect) && i + chunkSize > JSON.stringify(slides[0]).length + 1) {
+      paused = true;
+      if (disconnect) {
+        await new Promise((r) => setTimeout(r, 150));
+        return res.destroy();
+      }
+      await new Promise((r) => setTimeout(r, 5000));
+    }
     await new Promise((r) => setTimeout(r, 8));
   }
   res.write('data: [DONE]\n\n');
@@ -159,7 +169,22 @@ const server = http.createServer((req, res) => {
     }
 
     let slides = PLAN_SLIDES;
-    if (user.includes('DENSE')) slides = DENSE_SLIDES;
+    if (user.startsWith('当前页面结构')) {
+      const sources = JSON.parse(user.split('\n')[1]);
+      const ordered = user.includes('慢速') || user.includes('断流') ? sources : [...sources].reverse();
+      slides = ordered.filter((source) => !source.preserveText || !user.includes('慢速')).flatMap((source) => {
+        const slide = {
+          sourceId: source.sourceId,
+          title: `整理后的${source.title}`,
+          bullets: [`${source.bullets[0]}，补充必要解释`, user.includes('42') ? '资料口径为42，建议持续跟踪' : '建议明确下一步行动'],
+          contentType: 'T2', layout: 'two-col', emphasis: ['key', 'normal'],
+        };
+        return source.sourceId === 'source-a' && !user.includes('慢速') && !user.includes('断流')
+          ? [slide, { ...slide, title: `${slide.title}（续）` }]
+          : [slide];
+      });
+    }
+    else if (user.includes('DENSE')) slides = DENSE_SLIDES;
     else if (user.includes('MONOTYPE'))
       slides = Array.from({ length: 6 }, (_, i) => ({
         title: `重复版式 ${i + 1}`,
@@ -232,7 +257,7 @@ const server = http.createServer((req, res) => {
         res.write('data: [DONE]\n\n');
         return res.end();
       }
-      return sendJsonArrayAsStream(res, slides);
+      return sendJsonArrayAsStream(res, slides, 17, user.includes('慢速'), user.includes('断流'));
     }
 
     let content = JSON.stringify(slides);
@@ -253,4 +278,5 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(18080, '127.0.0.1', () => console.log('fake provider on 18080'));
+const port = Number(process.env.FAKE_PROVIDER_PORT ?? 18080);
+server.listen(port, '127.0.0.1', () => console.log('fake provider on ' + port));

@@ -84,6 +84,12 @@ curl -X POST http://localhost:3000/api/ai/generate \
 
 请求体：`outlineText`（必填）、`provider`、`model`、`apiKey`、`style`、`maxSlides`（上限 60）、`aspect`。密钥传法同上。
 
+工作台同时传入当前 `slides`：以调整后的页面顺序、标题和要点为准，适度扩写、压缩和拆页，不恢复已删除内容。模型输出用 `sourceId` 对应输入页面；未生成的原页保留。手改文字由 `contentEdited` 标记，程序在生成和视觉复核时保留；旧项目缺省时沿用 `edited`。
+
+参考资料 `references`、图形 `graphic`、文字强调 `emphasis` 随项目保存。中断和部分失败时保留已生成结果与未处理原页，并保存为草稿；保存失败自动重试最多两次，也可点击底部保存状态手动重试。
+
+Postgres 部署升级需应用 `backend/db/migrations/1794000000000_add_project_references.sql`，或更新表结构以加入 `reference_text` 字段。本地文件存储可直接读取旧项目。
+
 返回 `{ success, data: { slides, model, provider, style, warnings } }`。模型只需给出 `title` / `bullets` / `contentType` / `layout`，`id`、`density`、`confidence`、`evidence`、`alternatives`、`edited` 由服务端补全；`density` 用 `computeDensity` 计算。
 
 **类型校正**：模型声明的 `contentType` 必须有内容支撑，否则降级为 `T2` 并把原类型记进 `alternatives`、写一条 `warnings`。判据在 `backend/ai/generate.ts` 的 `fitsType`：`T3`/`T9`/`T6` 需含数字，`T4` 需流程词，`T7` 需 ≤2 条且总计 ≤40 字，`T1` 需 ≤3 条。
@@ -293,9 +299,9 @@ npm run dev        # vite，/api 已代理到 3000，无需 VITE_API_URL
 
 AI 生成已接通：内容来自 `/api/ai/generate/stream`，生成后仍跑一遍本地规则（溢出页拆分、密度重算、对比度检查），失败时整体回退本地规则。
 
-已验证：后端接口用本地假供应商跑了 50 项断言（`/chat`、流式、`/generate`、类型校正、增量解析）；前端 `tsc --noEmit` 与 `vite build` 通过。
+已验证：后端接口用本地假供应商跑了 111 项断言；后端类型检查与前端构建通过。当前生成与保存流程的浏览器验证结果见 [验证记录](docs/generation-workflow-check.md)。
 
 回归方式：`bash scripts/verify-ai/verify.sh`（起一个本地假 OpenAI 兼容服务，不花钱，不需要真实密钥）。
 
-未验证：浏览器里的真实交互没有自动化测试；真实平台 API 未用真密钥跑过，各供应商 `baseURL` 与模型名需首次使用时核对；`npm run typecheck` 在 `backend/routes/projects.ts` 仍有 2 个既有的 zod 类型推断错误（与 AI 无关）。
+待验证：主动中断与上游断流的浏览器检查；真实平台 API 和实际扩写质量；PowerPoint / WPS 中的播放效果。
 

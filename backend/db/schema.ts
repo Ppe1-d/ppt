@@ -6,6 +6,7 @@ export const projects = pgTable('projects', {
   userId: text('user_id').notNull().default(''),
   name: text('name').notNull(),
   outlineText: text('outline_text').notNull().default(''),
+  references: text('reference_text').notNull().default(''),
   slides: jsonb('slides').$type<Slide[]>().notNull().default([]),
   themeId: text('theme_id').notNull().default('business-flow'),
   aspect: text('aspect').notNull().default('16:9'),

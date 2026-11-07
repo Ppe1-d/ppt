@@ -34,6 +34,7 @@ app.use((req, res, next) => {
   return next();
 });
 
+app.use('/api/ai/refine', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/projects', projectRoutes);
 app.use('/api/outlines', outlineRoutes);

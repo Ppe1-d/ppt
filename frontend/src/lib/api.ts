@@ -1,5 +1,5 @@
 import { API_BASE_URL } from '@/config/constants';
-import type { ApiEnvelope, ParseResult, Project, ProjectInput, ProjectSummary, Slide } from '@shared/types/api';
+import type { ApiEnvelope, EmphasisLevel, ParseResult, Project, ProjectInput, ProjectSummary, Slide } from '@shared/types/api';
 import type { Theme } from '@shared/lib/themes';
 
 function authHeader(): Record<string, string> {
@@ -10,7 +10,7 @@ function authHeader(): Record<string, string> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...authHeader(), ...(init?.headers || {}) },
+    headers: { 'Content-Type': 'application/json', ...(path.startsWith('/api/ai/') ? {} : authHeader()), ...(init?.headers || {}) },
   });
   let body: ApiEnvelope<T> | null = null;
   try {
@@ -60,6 +60,7 @@ export interface AiRefinePatch {
   contentType?: string;
   layout?: string | null;
   graphic?: string | null;
+  emphasis?: EmphasisLevel[];
 }
 
 export interface AiRefineResult {
@@ -74,7 +75,7 @@ export interface AiRefineResult {
 }
 
 export interface AiStreamHandlers {
-  onSlide?: (slide: Slide, index: number) => void;
+  onSlide?: (slide: Slide, index: number, sourceId?: string) => void;
   onWarning?: (message: string) => void;
   onDone?: (info: { count: number; model: string; style: string; durationMs: number }) => void;
   onSources?: (sources: Array<{ title: string; url: string }>) => void;
@@ -98,6 +99,7 @@ interface AiStreamEvent {
   sources?: Array<{ title: string; url: string }>;
   index?: number;
   slide?: Slide;
+  sourceId?: string;
   message?: string;
   code?: string;
   count?: number;
@@ -150,12 +152,12 @@ export const api = {
 
   ai: {
     listProviders: () => request<AiProviderInfo[]>('/api/ai/providers'),
-    generateSlides: (input: AiCredential & { outlineText: string; references?: string; maxSlides?: number; aspect?: string }, signal?: AbortSignal) =>
+    generateSlides: (input: AiCredential & { outlineText: string; slides?: Slide[]; references?: string; maxSlides?: number; aspect?: string }, signal?: AbortSignal) =>
       request<AiGenerateResult>('/api/ai/generate', { method: 'POST', body: JSON.stringify(input), signal }),
 
     /** 逐页流式生成：每收到一页调用一次 onSlide */
     generateSlidesStream: async (
-      input: AiCredential & { outlineText: string; references?: string; maxSlides?: number; aspect?: string },
+      input: AiCredential & { outlineText: string; slides?: Slide[]; references?: string; maxSlides?: number; aspect?: string },
       handlers: AiStreamHandlers,
       signal?: AbortSignal,
     ): Promise<void> => {
@@ -181,6 +183,7 @@ export const api = {
       const decoder = new TextDecoder();
       let buffer = '';
       let failure: Error | null = null;
+      let completed = false;
 
       try {
         for (;;) {
@@ -202,12 +205,13 @@ export const api = {
 
               const event = JSON.parse(payload) as AiStreamEvent;
               if (event.type === 'slide' && event.slide) {
-                handlers.onSlide?.(event.slide, event.index ?? 0);
+                handlers.onSlide?.(event.slide, event.index ?? 0, event.sourceId);
               } else if (event.type === 'sources' && event.sources) {
                 handlers.onSources?.(event.sources);
               } else if (event.type === 'warning' && event.message) {
                 handlers.onWarning?.(event.message);
               } else if (event.type === 'done') {
+                completed = true;
                 handlers.onDone?.({
                   count: event.count ?? 0,
                   model: event.model ?? '',
@@ -226,6 +230,7 @@ export const api = {
       }
 
       if (failure) throw failure;
+      if (!completed) throw new Error('连接中断，生成尚未完成');
     },
 
     listSearchProviders: () => request<SearchProviderInfo[]>('/api/ai/search/providers'),
@@ -244,10 +249,11 @@ export const api = {
       }),
 
     /** 第二轮视觉复核：把每页截图发给视觉模型，拿回修好的补丁 */
-    refine: (input: AiCredential & { slides: Slide[]; images: Array<{ index: number; dataUrl: string }>; maxPages?: number }) =>
+    refine: (input: AiCredential & { slides: Slide[]; images: Array<{ index: number; dataUrl: string }>; maxPages?: number }, signal?: AbortSignal) =>
       request<AiRefineResult>('/api/ai/refine', {
         method: 'POST',
         body: JSON.stringify(input),
+        signal,
       }),
 
     ping: (input: AiCredential) =>

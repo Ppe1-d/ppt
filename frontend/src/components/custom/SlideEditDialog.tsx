@@ -53,7 +53,7 @@ export default function SlideEditDialog({ slide, open, onOpenChange, onSave }: P
       <DialogContent>
         <DialogHeader>
           <DialogTitle>编辑本页内容</DialogTitle>
-          <DialogDescription>仅修改当前页文字，版式会根据内容量自动重新适配。</DialogDescription>
+          <DialogDescription>修改后会自动适配版式；后续生成会保留本页文字。</DialogDescription>
         </DialogHeader>
         {open && <EditForm key={slide.id} slide={slide} onSave={onSave} onCancel={() => onOpenChange(false)} />}
       </DialogContent>

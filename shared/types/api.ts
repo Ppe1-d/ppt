@@ -54,6 +54,8 @@ export interface Slide {
   graphic?: string | null;
   /** true when the user corrected this node manually */
   edited: boolean;
+  /** 用户改过正文时保留文字；旧项目缺省时沿用 edited。 */
+  contentEdited?: boolean;
 }
 
 export interface ParseMeta {
@@ -77,6 +79,7 @@ export interface ProjectInput {
   /** 联网检索用到的来源，随项目保存 */
   sources?: Array<{ title: string; url: string }>;
   outlineText: string;
+  references?: string;
   slides: Slide[];
   themeId: string;
   aspect: AspectRatio;
